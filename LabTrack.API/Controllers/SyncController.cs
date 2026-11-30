@@ -47,6 +47,15 @@ public class SyncController : ControllerBase
             Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
     }
 
+    [HttpGet("laboratories")]
+    public async Task<IActionResult> GetLaboratories()
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!Request.IsHttps || !KeyIsValid()) return Unauthorized();
+        return Ok(await _db.Laboratories.Where(l => l.IsActive).OrderBy(l => l.RoomCode)
+            .Select(l => new { l.LabId, l.RoomCode, l.Name }).ToListAsync());
+    }
+
     /// <summary>
     /// What a Master PC needs to verify logins on its own: the active student accounts with
     /// their password hashes, and the classes that meet in this laboratory.

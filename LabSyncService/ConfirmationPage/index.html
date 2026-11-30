@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline session confirmation · LabTrack</title>
+  <link rel="stylesheet" href="/confirm/confirm.css">
+  <link rel="stylesheet" href="/confirm/snackbar.css">
+  <script src="/confirm/confirm.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">LabTrack</p>
+      <h1>Offline session confirmation</h1>
+      <p id="description">Sign in with your lab assistant account to open today’s classes.</p>
+    </header>
+    <form id="login" hidden>
+      <label for="identifier">School ID or email</label>
+      <input id="identifier" autocomplete="username" maxlength="256" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" maxlength="512" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <section id="classes" hidden>
+      <div class="account">
+        <span id="staff"></span>
+        <button id="sign-out" type="button" class="secondary">Sign out</button>
+      </div>
+      <form id="confirmation">
+        <label for="class-select">Class</label>
+        <select id="class-select" required></select>
+        <p id="class-detail" aria-live="polite"></p>
+        <div id="faculty-fields" hidden>
+          <label for="faculty">Faculty member</label>
+          <select id="faculty" required></select>
+          <label for="pin">Faculty PIN</label>
+          <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" required>
+          <button type="submit">Confirm offline</button>
+        </div>
+      </form>
+      <p>Complete final confirmation on the dashboard when the server is back.</p>
+    </section>
+    <a id="dashboard" hidden>Open Confirm Sessions</a>
+    <noscript>Enable JavaScript to use offline confirmation.</noscript>
+  </main>
+  <div class="lab-snackbar-host" data-sonner-toaster aria-label="Notifications">
+    <div id="message" class="lab-snackbar" data-sonner-toast hidden>
+      <svg data-icon data-for="success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+      <svg data-icon data-for="error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+      <svg data-icon data-for="warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8 14a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0ZM12 9v4m0 4h.01"/></svg>
+      <svg data-icon data-for="info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+      <span id="message-text" class="lab-snackbar-title"></span>
+      <button id="dismiss-message" class="lab-snackbar-close" type="button" aria-label="Dismiss notification">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <span id="notification-status" class="visually-hidden" role="status" aria-atomic="true"></span>
+  </div>
+</body>
+</html>

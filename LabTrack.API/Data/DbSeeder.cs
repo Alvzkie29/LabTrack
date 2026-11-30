@@ -12,6 +12,7 @@ public static class DbSeeder
     {
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var bootstrap = services.GetRequiredService<IConfiguration>().GetSection("BootstrapAdmin");
 
         foreach (var role in Roles)
         {
@@ -32,10 +33,14 @@ public static class DbSeeder
                 EmailConfirmed = true
             };
 
-            // CHANGE THIS PASSWORD after first login.
-            var result = await userManager.CreateAsync(admin, "Admin@12345");
+            var password = bootstrap["Password"];
+            if (string.IsNullOrWhiteSpace(password) && bootstrap.GetValue<bool>("RequireConfiguredPassword"))
+                throw new InvalidOperationException("Set the initial administrator password in LabTrack Setup.");
+            var result = await userManager.CreateAsync(admin, password ?? "Admin@12345");
             if (result.Succeeded)
                 await userManager.AddToRoleAsync(admin, "Administrator");
+            else if (bootstrap.GetValue<bool>("RequireConfiguredPassword"))
+                throw new InvalidOperationException("The initial administrator password does not meet the LabTrack policy.");
         }
     }
     /// <summary>
