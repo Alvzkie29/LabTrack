@@ -68,6 +68,7 @@ var app = builder.Build();
 app.UseRateLimiter();
 app.UseAuthentication();
 if (options.EnableOfflineConfirmation) app.MapOfflineConfirmation();
+app.MapStatusPage();
 
 var hasher = new PasswordHasher<SnapshotStudent>();
 var failedLogins = new ConcurrentDictionary<string, (int Count, DateTime LockedUntilUtc)>(StringComparer.OrdinalIgnoreCase);

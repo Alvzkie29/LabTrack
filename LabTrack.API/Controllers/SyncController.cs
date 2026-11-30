@@ -18,6 +18,18 @@ public class OfflineAttendanceDto
     public DateTime LoginTimeUtc { get; set; }
 }
 
+public class OfflineConfirmationDto
+{
+    public Guid OfflineId { get; set; }
+    public int SectionId { get; set; }
+    public DateOnly SessionDate { get; set; }
+    public string FacultyId { get; set; } = string.Empty;
+    public string RecordedBy { get; set; } = string.Empty;
+    public DateTime ConfirmedAtUtc { get; set; }
+    public string PinVersion { get; set; } = string.Empty;
+    public string StaffVersion { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// Used only by the Lab Sync Service on each laboratory's Master PC. It is not a user, so it
 /// authenticates with a shared key (the X-Sync-Key header) instead of a login.
@@ -45,6 +57,53 @@ public class SyncController : ControllerBase
 
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
+    }
+
+    // Offline faculty confirmation hands staff password hashes and faculty PIN hashes to the Master PCs,
+    // so it is sent only when this server is configured for it.
+    private bool OfflineConfirmationEnabled => _config.GetValue<bool>("Sync:OfflineConfirmation:Enabled");
+
+    // Changes whenever the credential changes, so a Master PC cannot use one the server has replaced.
+    private static string CredentialVersion(params string?[] parts) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))))[..16];
+    private static string StaffVersion(ApplicationUser user) => CredentialVersion(user.PasswordHash, user.SecurityStamp);
+    private static string PinVersion(ApplicationUser user) => CredentialVersion(user.PinHash);
+
+    /// <summary>
+    /// The active lab assistants and custodians who may sign in to a Master PC's offline confirmation page.
+    /// Sync:OfflineConfirmation:StaffSchoolIds, when set, limits it to those School IDs.
+    /// </summary>
+    private async Task<List<ApplicationUser>> OfflineStaffAsync()
+    {
+        var staffIds =
+            from userRole in _db.UserRoles
+            join identityRole in _db.Roles on userRole.RoleId equals identityRole.Id
+            where identityRole.Name == "LabAssistant" || identityRole.Name == "Custodian"
+            select userRole.UserId;
+        var staff = await _db.Users.Where(u => u.IsActive && u.PasswordHash != null && staffIds.Contains(u.Id)).ToListAsync();
+        var allowed = _config.GetSection("Sync:OfflineConfirmation:StaffSchoolIds").Get<string[]>() ?? [];
+        return allowed.Length == 0 ? staff
+            : staff.Where(u => allowed.Contains(u.SchoolId, StringComparer.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>
+    /// Lets a Master PC tell "the server is up" from "the server is down" before it offers the offline
+    /// confirmation page: 204 when this server can take confirmations for the laboratory.
+    /// </summary>
+    [HttpGet("confirmation-health")]
+    public async Task<IActionResult> GetConfirmationHealth([FromQuery] int labId)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!KeyIsValid()) return Unauthorized();
+        if (!OfflineConfirmationEnabled) return NotFound();
+        try
+        {
+            return await _db.Laboratories.AnyAsync(l => l.LabId == labId) ? NoContent() : NotFound();
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     [HttpGet("laboratories")]
@@ -105,6 +164,7 @@ public class SyncController : ControllerBase
                 c.SectionCode,
                 SubjectCode = c.Subject.Code,
                 SubjectTitle = c.Subject.Title,
+                c.FacultyId,
                 Meetings = c.Schedules
                     .Where(m => m.LabId == labId)
                     .Select(m => new { m.DayOfWeek, m.StartTime, m.EndTime })
@@ -121,6 +181,7 @@ public class SyncController : ControllerBase
                     g.First().CourseSection.SectionCode,
                     SubjectCode = g.First().CourseSection.Subject.Code,
                     SubjectTitle = g.First().CourseSection.Subject.Title,
+                    g.First().CourseSection.FacultyId,
                     Meetings = g.Select(m => new { DayOfWeek = today.DayOfWeek.ToString(), m.StartTime, m.EndTime }).ToList()
                 }))
             .ToList();
@@ -130,13 +191,50 @@ public class SyncController : ControllerBase
             .Select(w => w.PcIdentifier)
             .ToListAsync();
 
+        // What the Master PC needs for offline faculty confirmation: who may sign in, the assigned
+        // faculty and their PIN hashes, and the classes that already have a confirmation.
+        object? confirmation = null;
+        if (OfflineConfirmationEnabled)
+        {
+            var roomCode = await _db.Laboratories.Where(l => l.LabId == labId).Select(l => l.RoomCode).FirstAsync();
+            var sectionIds = sections.Select(s => s.SectionId).ToList();
+            var facultyIds = sections.Select(s => s.FacultyId).Where(id => id != null).Distinct().ToList();
+            var from = today.ToDateTime(TimeOnly.MinValue);
+            var to = from.AddDays(2);
+            var confirmed = await _db.SessionConfirmations
+                .Where(sc => sc.SessionType == SessionType.Physical && sectionIds.Contains(sc.SectionId)
+                    && sc.SessionDate >= from && sc.SessionDate < to)
+                .Select(sc => new { sc.SectionId, sc.SessionDate })
+                .ToListAsync();
+            var faculty = await _db.Users
+                .Where(u => u.IsActive && u.PinHash != null && u.PinHash != "" && facultyIds.Contains(u.Id))
+                .ToListAsync();
+            var staff = await OfflineStaffAsync();
+
+            confirmation = new
+            {
+                RoomCode = roomCode,
+                Date = today,
+                ConfirmedSessions = confirmed.Select(c => new { c.SectionId, Date = DateOnly.FromDateTime(c.SessionDate) }),
+                Staff = staff.Select(u => new
+                {
+                    u.Id, u.SchoolId, u.UserName, u.Email, u.FullName, u.PasswordHash, Version = StaffVersion(u)
+                }),
+                Faculty = faculty.Select(u => new
+                {
+                    u.Id, u.FullName, u.PinHash, Version = PinVersion(u), u.AccessFailedCount, u.LockoutEnd
+                })
+            };
+        }
+
         return Ok(new
         {
             LabId = labId,
             GeneratedAtUtc = DateTime.UtcNow,
             Students = students,
             Sections = sections,
-            Workstations = workstations
+            Workstations = workstations,
+            Confirmation = confirmation
         });
     }
 
@@ -198,4 +296,117 @@ public class SyncController : ControllerBase
 
         return Ok(results);
     }
-}
+
+    /// <summary>
+    /// Receives faculty confirmations a Master PC took while the server was unreachable. Nothing is
+    /// trusted as sent: the class, its meeting in that laboratory, the assigned faculty member, and the
+    /// credentials are checked again. Only the faculty step is recorded; final confirmation stays on the dashboard.
+    /// Safe to send twice.
+    /// </summary>
+    [HttpPost("confirmations")]
+    public async Task<IActionResult> PostConfirmations([FromQuery] int labId, List<OfflineConfirmationDto> records)
+    {
+        if (!KeyIsValid()) return Unauthorized();
+        if (!OfflineConfirmationEnabled) return NotFound();
+        var lab = await _db.Laboratories.FirstOrDefaultAsync(l => l.LabId == labId);
+        if (lab is null) return NotFound("Laboratory not found.");
+
+        var staff = await OfflineStaffAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(UtcOffsetHours));
+        var results = new List<object>();
+
+        foreach (var r in records)
+        {
+            void Add(string status, string? reason = null) => results.Add(new { r.OfflineId, Status = status, Reason = reason });
+
+            if (await _db.SessionConfirmations.AnyAsync(sc => sc.OfflineConfirmationId == r.OfflineId))
+            {
+                Add("duplicate");
+                continue;
+            }
+
+            var section = await _db.CourseSections.Include(c => c.AcademicYear)
+                .FirstOrDefaultAsync(c => c.SectionId == r.SectionId);
+            if (section is null)
+            {
+                Add("rejected", "The class no longer exists.");
+                continue;
+            }
+            if (r.SessionDate > today || r.SessionDate < today.AddDays(-7))
+            {
+                Add("rejected", "The class date is outside the accepted range.");
+                continue;
+            }
+
+            var (meetings, makeUp) = await PhysicalSessionSchedule.ReadAsync(_db, section, r.SessionDate);
+            meetings = meetings.Where(m => m.LabId == labId).ToList();
+            if (makeUp is not null && makeUp.LabId != labId) makeUp = null;
+            if (meetings.Count == 0 && makeUp is null)
+            {
+                Add("rejected", "The class has no meeting in this laboratory on that date.");
+                continue;
+            }
+
+            var faculty = await _db.Users.FirstOrDefaultAsync(u => u.Id == r.FacultyId);
+            if (faculty is null || !faculty.IsActive || string.IsNullOrEmpty(faculty.PinHash) || section.FacultyId != faculty.Id)
+            {
+                Add("rejected", "The faculty member is no longer assigned to this class.");
+                continue;
+            }
+            if (PinVersion(faculty) != r.PinVersion)
+            {
+                Add("rejected", "The faculty PIN changed after the Master PC's last sync.");
+                continue;
+            }
+
+            var recorder = staff.FirstOrDefault(u => u.Id == r.RecordedBy);
+            if (recorder is null)
+            {
+                Add("rejected", "The staff account is no longer allowed to confirm offline.");
+                continue;
+            }
+            if (StaffVersion(recorder) != r.StaffVersion)
+            {
+                Add("rejected", "The staff password changed after the Master PC's last sync.");
+                continue;
+            }
+
+            var date = r.SessionDate.ToDateTime(TimeOnly.MinValue);
+            if (await _db.SessionConfirmations.AnyAsync(sc =>
+                    sc.SectionId == r.SectionId && sc.SessionDate == date && sc.SessionType == SessionType.Physical))
+            {
+                Add("alreadyRecorded");
+                continue;
+            }
+
+            var confirmedAt = DateTime.SpecifyKind(r.ConfirmedAtUtc, DateTimeKind.Utc);
+            if (confirmedAt > DateTime.UtcNow) confirmedAt = DateTime.UtcNow;
+            var confirmation = new SessionConfirmation
+            {
+                SectionId = r.SectionId,
+                SessionType = SessionType.Physical,
+                SessionDate = date,
+                FacultyConfirmedBy = faculty.Id,
+                FacultyConfirmedAt = confirmedAt,
+                HoursCredited = PhysicalSessionSchedule.Hours(meetings, makeUp),
+                OfflineConfirmationId = r.OfflineId,
+                OfflineMasterRoomCode = lab.RoomCode
+            };
+            _db.SessionConfirmations.Add(confirmation);
+            await _db.SaveChangesAsync(); // saved one by one so a later duplicate in the same batch is seen
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                UserId = faculty.Id,
+                Action = "SessionFacultyConfirmedOffline",
+                EntityType = nameof(SessionConfirmation),
+                EntityId = confirmation.ConfirmationId.ToString(),
+                Details = $"SectionId={r.SectionId}, SessionDate={date:yyyy-MM-dd}, RecordedBy={recorder.Id}, MasterPc={lab.RoomCode}, OfflineId={r.OfflineId}"
+            });
+            await _db.SaveChangesAsync();
+            Add("accepted");
+        }
+
+        return Ok(results);
+    }
+}

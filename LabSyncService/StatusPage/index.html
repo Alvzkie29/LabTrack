@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LabTrack Master PC</title>
+  <link rel="stylesheet" href="/status/status.css">
+</head>
+<body>
+  <main>
+    <p class="brand">LabTrack Master PC</p>
+    <img id="mascot" src="/status/master-ok.png" width="220" height="220" alt="">
+    <h1 id="heading">Checking the connection…</h1>
+    <p id="message">This computer keeps the laboratory's attendance working when the main server can't be reached. There is no dashboard here.</p>
+
+    <dl id="facts" hidden>
+      <div><dt>Laboratory</dt><dd id="laboratory">–</dd></div>
+      <div><dt>Main server</dt><dd id="server">–</dd></div>
+      <div><dt>Last update from the server</dt><dd id="updated">–</dd></div>
+      <div><dt>Students in the offline list</dt><dd id="students">–</dd></div>
+      <div><dt>Attendance waiting to be sent</dt><dd id="queued">–</dd></div>
+      <div id="confirmations-row" hidden><dt>Faculty confirmations waiting to be sent</dt><dd id="confirmations">–</dd></div>
+    </dl>
+
+    <p class="actions">
+      <a id="dashboard" class="button" href="#" hidden>Open the LabTrack dashboard</a>
+      <a id="confirm" class="button" href="/confirm" hidden>Confirm class sessions offline</a>
+    </p>
+    <p id="note" class="note" hidden></p>
+  </main>
+  <script src="/status/status.js"></script>
+</body>
+</html>

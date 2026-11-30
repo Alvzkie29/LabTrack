@@ -414,7 +414,7 @@ export function ConfirmSessionsPage() {
                 <div className="confirm-verified">
                   <CheckCircle2 size={19} />
                   <div>
-                    <strong>{pending.facultyConfirmedBy || "Faculty verified"}</strong>
+                    <strong>{pending.facultyConfirmedBy || "Faculty verified"}{pending.offlineMasterRoomCode ? ` (offline, Master PC ${pending.offlineMasterRoomCode})` : ""}</strong>
                     <span>{pending.hoursCredited} hours will be credited</span>
                   </div>
                 </div>

@@ -24,6 +24,8 @@ export interface ConfirmationRow {
   finalConfirmedAt: string | null;
   hoursCredited: number;
   notes: string | null;
+  /** Room code of the Master PC, when the faculty step was confirmed offline there. */
+  offlineMasterRoomCode?: string | null;
 }
 
 export function getFacultyOptions(sectionId?: number) {

@@ -586,6 +586,13 @@ namespace LabTrack.API.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid?>("OfflineConfirmationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OfflineMasterRoomCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int>("SectionId")
                         .HasColumnType("int");
 
@@ -602,6 +609,10 @@ namespace LabTrack.API.Migrations
                     b.HasIndex("FacultyConfirmedBy");
 
                     b.HasIndex("FinalConfirmedBy");
+
+                    b.HasIndex("OfflineConfirmationId")
+                        .IsUnique()
+                        .HasFilter("[OfflineConfirmationId] IS NOT NULL");
 
                     b.HasIndex("SectionId");
 

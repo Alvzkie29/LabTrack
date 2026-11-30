@@ -8,3 +8,9 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && window.isSecureContext && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/server-unreachable-sw.js").catch((error: unknown) => {
+    console.warn("Could not register the LabTrack outage page.", error);
+  });
+}

@@ -44,7 +44,7 @@ Run a newer setup for the same role and select **Install update**. Installer-man
 
 For a service installed manually, schedule a maintenance window and stop the manual service before installing on the same port. Setup can reuse the database you select. Copying data or settings from a separately installed Master PC is a separate migration because its encrypted cache depends on its Windows service identity.
 
-This build pairs the Master PC for offline attendance. The central support for offline faculty confirmation must be present before that feature can be enabled.
+Setup turns on offline faculty confirmation: a new Server gets `Sync:OfflineConfirmation:Enabled`, a new Master PC gets `Sync:EnableOfflineConfirmation`, and an update adds the setting to an installation that does not have it yet. A value already in the settings file, including `false`, is left alone. With it on, the Server sends each Master PC the password hashes of active lab assistants and custodians and the PIN hashes of the faculty assigned to that laboratory's classes; see `docs/offline-faculty-confirmation.md`.
 
 ## Building and releasing the installer
 

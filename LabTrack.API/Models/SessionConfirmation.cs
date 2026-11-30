@@ -46,5 +46,12 @@ public class SessionConfirmation
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Set when the faculty step was done offline on a Master PC: the id that Master PC gave the confirmation.</summary>
+    public Guid? OfflineConfirmationId { get; set; }
+
+    /// <summary>Room code of the laboratory whose Master PC recorded the offline faculty confirmation.</summary>
+    [MaxLength(20)]
+    public string? OfflineMasterRoomCode { get; set; }
+
     public bool IsFinalConfirmed => FinalConfirmedAt is not null;
 }

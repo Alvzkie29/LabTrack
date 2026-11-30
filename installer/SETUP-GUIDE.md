@@ -51,7 +51,7 @@ The Server must be running, and its laboratory must exist on the dashboard.
 3. **Address:** this PC's computer name, or its IP address. **Port:** 5080.
 4. Select **Choose pairing file…**, enter its password, and select **Connect and load laboratories**.
 5. Choose this PC's laboratory and select **Install**. Setup waits until the first snapshot arrives from the Server, which can take up to 90 seconds.
-6. Open `https://localhost:5080/health`. Check `ok: true`, a `snapshotGeneratedAtUtc` time, and an empty `lastError`.
+6. Open `https://localhost:5080/`. The Master PC's status page should say it is connected and show the laboratory, the time of the last update, and the number of students in the offline list.
 7. Select **Export public certificate** and save `LabTrack-Master.cer` to the USB drive.
 
 ## 4. Files that end up on the USB drive
@@ -88,6 +88,30 @@ Both roles are Windows services and start with Windows. In an administrator comm
 | Stop the Master PC service | `sc stop LabTrackMaster` |
 | Start the Master PC service | `sc start LabTrackMaster` |
 
+**The Master PC's own pages** (replace `MASTER` with the Master PC's address):
+
+| Address | What it shows |
+|---|---|
+| `https://MASTER:5080/` | Status page: whether the main server is reachable, the last update, and what is waiting to be sent. There is no dashboard on a Master PC |
+| `https://MASTER:5080/confirm` | Offline faculty confirmation. While the Server is reachable it sends you to Confirm Sessions on the dashboard |
+| `https://MASTER:5080/health` | The same status as raw data, used by the PC Agents |
+
+**Dashboard outage page**
+
+After installing a dashboard build with the outage page, open the Server's trusted HTTPS address once while it is online on each browser you use. That browser can then show the LabTrack outage page when you open or reload the same address during an outage. Use **Try again** to reopen the dashboard.
+
+Select **Open Master PC status** and enter your laboratory's Master PC address the first time. The browser saves that address for future outages. Use **Change Master PC address** if the PC moves or you switch laboratories.
+
+**Confirming a class while the Server is down:**
+
+1. On the Master PC's status page, select **Confirm class sessions offline**, or open `https://MASTER:5080/confirm`.
+2. A lab assistant or custodian signs in with their usual LabTrack School ID or email and password.
+3. The page lists today's classes in that laboratory. The assigned faculty member enters their PIN.
+4. The page shows "Confirmed offline — will be sent when the server is back".
+5. When the Server returns, the Master PC sends the confirmation within about 30 seconds. It appears in **Confirm Sessions** marked "(offline, Master PC …)", and a lab assistant gives the final confirmation there.
+
+The Master PC must have synced with the Server before the outage, and the faculty member needs a PIN set and must be the one assigned to the class.
+
 **Email reminders:** Setup does not write the email settings. Add the `Email` section (host, port, user name, app password, `SendDay`, `SendHour`, `CountMissedFrom`) to `appsettings.Production.json` in the Server's install folder, then stop and start the Server.
 
 ## 7. When an address changes
@@ -118,6 +142,8 @@ Back up the SQL database first. Then run the newer `LabTrackSetup.exe` on the sa
 | "An earlier installation on this PC did not finish" | A previous attempt was interrupted | Check the settings and select **Install** |
 | Master PC: "has not received a snapshot from the Server" | The Server is stopped or unreachable, or the laboratory is inactive | Start the Server, check both PCs are on a Private network, test with `ping`, then install again |
 | "The pairing password is incorrect or the file is damaged" | Wrong password or an old pairing file | Export a new pairing file on the Server |
+| Master PC page says "Not reachable" while the Server runs | The Server was updated or its address changed | On the Master PC, check the Server address with `ping`; after an address change follow section 7 |
+| Offline confirmation says "no current offline confirmation data" | The Master PC last synced with a Server that did not have the feature | Update the Server first, then the Master PC, and wait for one update from the Server |
 | "This PC no longer has the installed address" | The IP address changed | Follow section 7 |
 | Certificate warning in a browser | The PC does not trust the certificate, or a different address was typed | Install the exported `.cer` as a trusted root, and use the address chosen in Setup |
 | Another PC cannot open the dashboard | Firewall or network | Set the network to Private, check the address with `ping`, and turn off device isolation on a hotspot |

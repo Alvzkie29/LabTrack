@@ -124,6 +124,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasConversion<string>()
             .HasMaxLength(20);
 
+        // An offline confirmation uploaded twice by a Master PC is stored once.
+        builder.Entity<SessionConfirmation>()
+            .HasIndex(sc => sc.OfflineConfirmationId)
+            .IsUnique()
+            .HasFilter("[OfflineConfirmationId] IS NOT NULL");
+
         // ---- CHED Compliance (one-to-one with CourseSection) ----
         builder.Entity<ChedComplianceProgress>()
             .HasOne(p => p.CourseSection)

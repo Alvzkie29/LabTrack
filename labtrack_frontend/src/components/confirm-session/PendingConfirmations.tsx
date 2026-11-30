@@ -150,7 +150,7 @@ export function PendingConfirmations({ sections, labId, ayId, sectionId, session
         const selected = sectionId === rowSectionId && sessionDate === date;
         return <li key={confirmation.confirmationId}><button type="button" disabled={busy} aria-pressed={selected} className={selected ? "is-selected" : ""} onClick={() => onSelect(rowSectionId, date)}>
           <span className="confirm-pending-identity"><strong>{section.subject.code}<small>{section.sectionCode}</small></strong><span>{section.subject.title}</span></span>
-          <span className="confirm-pending-meta"><span><CalendarDays size={12} />{displayDate(date)}</span><span>{confirmation.facultyConfirmedBy || "Faculty verified"} · {confirmation.hoursCredited}h to credit</span></span>
+          <span className="confirm-pending-meta"><span><CalendarDays size={12} />{displayDate(date)}</span><span>{confirmation.facultyConfirmedBy || "Faculty verified"}{confirmation.offlineMasterRoomCode ? ` (offline, Master PC ${confirmation.offlineMasterRoomCode})` : ""} · {confirmation.hoursCredited}h to credit</span></span>
           <ArrowRight size={15} aria-hidden="true" />
         </button></li>;
       })}</ul> : !failed && !scopeError ? <p className="confirm-pending-state" role="status">No sessions are awaiting final confirmation{labId === "" ? " in this academic period" : " in this laboratory"}. Select a class and date above to review another session.</p> : null}

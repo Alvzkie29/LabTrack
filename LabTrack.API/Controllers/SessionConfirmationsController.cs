@@ -62,7 +62,8 @@ public class SessionConfirmationsController : ControllerBase
                 sc.FinalConfirmedAt,
                 sc.HoursCredited,
                 sc.Notes,
-                sc.CreatedAt
+                sc.CreatedAt,
+                sc.OfflineMasterRoomCode
             })
             .ToListAsync();
 

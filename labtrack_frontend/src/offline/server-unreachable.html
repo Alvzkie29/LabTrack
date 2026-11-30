@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server unreachable · LabTrack</title>
+  <style>__STATUS_STYLES__</style>
+  <style>
+    .button { border: 1px solid var(--maroon); font: inherit; font-weight: 600; cursor: pointer; }
+    .button.secondary { background: var(--surface); color: var(--maroon); }
+    .button.secondary:hover { background: #f8eeea; }
+    .master-address { margin: 20px auto 0; max-width: 360px; text-align: left; }
+    .master-address label { display: block; margin-bottom: 6px; font-weight: 600; }
+    .master-address input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #aaa09c; border-radius: 12px; font: inherit; }
+    .master-address input:focus-visible, .address-link:focus-visible { outline: 2px solid var(--maroon); outline-offset: 2px; }
+    .master-address p { margin: 6px 0 12px; color: var(--muted); font-size: .875rem; }
+    .address-link { display: inline-block; margin-top: 12px; padding: 4px 6px; border: 0; background: transparent; color: var(--maroon); font: inherit; text-decoration: underline; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">LabTrack</p>
+    <img id="mascot" src="__STATUS_ILLUSTRATION__" width="220" height="220" alt="">
+    <h1>Can’t reach the LabTrack server</h1>
+    <p id="message">Open your laboratory’s Master PC status page for offline attendance or faculty confirmation.</p>
+    <div class="actions">
+      <button class="button" id="open-master" type="button">Open Master PC status</button>
+      <a class="button secondary" href="/">Try again</a>
+    </div>
+    <button class="address-link" id="change-master" type="button" aria-controls="master-address" hidden>Change Master PC address</button>
+    <form class="master-address" id="master-address" hidden>
+      <label for="master-host">Master PC address</label>
+      <input id="master-host" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"
+        maxlength="300" aria-describedby="master-hint">
+      <p id="master-hint">Enter the Master PC’s name, IP address, or HTTPS address. The default port is 5080.</p>
+      <button class="button" type="submit">Save and open</button>
+    </form>
+  </main>
+  <script>__MASTER_STATUS_SCRIPT__</script>
+</body>
+</html>

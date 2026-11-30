@@ -184,6 +184,7 @@ internal static class Deployment
             var next = previous is null
                 ? new Installation(url, release, ConfigureNew(request, root, data), Verified: true)
                 : previous with { Release = release, Verified = true };
+            if (previous is not null) EnableOfflineConfirmation(role, root);
 
             if (request.TrustLocalCertificate)
             {
@@ -566,7 +567,7 @@ internal static class Deployment
         {
             settings["ConnectionStrings"] = new { DefaultConnection = SqlConnectionString(request.Instance, request.Database) };
             settings["Jwt"] = new { Key = RandomSecret(), Issuer = "LabTrack", Audience = "LabTrack", ExpiryMinutes = 480 };
-            settings["Sync"] = new { ApiKey = RandomSecret() };
+            settings["Sync"] = new { ApiKey = RandomSecret(), OfflineConfirmation = new { Enabled = true } };
             settings["BootstrapAdmin"] = new { RequireConfiguredPassword = true, request.Password };
         }
         else
@@ -576,7 +577,8 @@ internal static class Deployment
             {
                 pairing.ServerUrl, ApiKey = pairing.SyncKey, request.Lab!.LabId,
                 ServerCertificateSha256 = pairing.CertificateSha256,
-                DataDirectory = data
+                DataDirectory = data,
+                EnableOfflineConfirmation = true
             };
         }
         WriteJson(Path.Combine(root, ConfigFile), settings);
@@ -602,6 +604,26 @@ internal static class Deployment
         File.WriteAllBytes(Path.Combine(Root(role), "labtrack.pfx"), cert.Export(X509ContentType.Pfx, password));
         File.WriteAllBytes(CertificatePath(role), cert.Export(X509ContentType.Cert));
         return (password, cert.GetCertHashString(HashAlgorithmName.SHA256));
+    }
+
+    // An installation made before offline faculty confirmation shipped gets it switched on by its next update.
+    // A value that is already there, including false, is left as the administrator set it.
+    private static void EnableOfflineConfirmation(MachineRole role, string root)
+    {
+        var path = Path.Combine(root, ConfigFile);
+        var settings = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        if (settings["Sync"] is not JsonObject sync) return;
+        if (role == MachineRole.Server)
+        {
+            if (sync["OfflineConfirmation"] is not null) return;
+            sync["OfflineConfirmation"] = new JsonObject { ["Enabled"] = true };
+        }
+        else
+        {
+            if (sync["EnableOfflineConfirmation"] is not null) return;
+            sync["EnableOfflineConfirmation"] = true;
+        }
+        WriteJson(path, settings);
     }
 
     private static string RandomSecret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
