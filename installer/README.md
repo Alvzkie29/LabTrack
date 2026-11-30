@@ -46,13 +46,55 @@ For a service installed manually, schedule a maintenance window and stop the man
 
 This build pairs the Master PC for offline attendance. The central support for offline faculty confirmation must be present before that feature can be enabled.
 
-## Build
+## Building and releasing the installer
 
-From the repository root, install the dashboard dependencies and run:
+### One-time setup on the development PC
+
+1. Install Node.js and the .NET 10 SDK. Visual Studio with .NET 10 already includes the SDK.
+2. Open PowerShell in the repository root.
+3. Install the dashboard's dependencies:
 
 ```powershell
 npm --prefix labtrack_frontend ci
+```
+
+### Every time the code changes
+
+1. Get the latest code with `git pull`.
+2. If the pull changed `labtrack_frontend/package-lock.json`, run the `npm --prefix labtrack_frontend ci` command again.
+3. Close LabTrack Setup if it is open, and keep about 2 GB free on the repository's drive.
+4. Build the installer, which takes a few minutes:
+
+```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File installer/Build-Installer.ps1
 ```
 
-The build packages the dashboard and both self-contained `win-x64` applications and prints the installer’s SHA-256 checksum. An optional `-PackageSource` points to a local NuGet package cache for offline builds. Release signing is separate and requires the organization’s code-signing certificate.
+5. The build ends by printing the installer's SHA-256 checksum. `dist/LabTrackSetup.exe` and `dist/README.md` (a copy of [SETUP-GUIDE.md](SETUP-GUIDE.md)) are the two files to hand out. If Setup was open from `dist`, the build saves `dist/LabTrackSetup-new.exe` instead and prints a warning.
+
+The build publishes both self-contained `win-x64` applications, builds the dashboard into the Server's `wwwroot`, leaves out every `appsettings*.json`, and embeds the result in the installer. It stages about 1 GB under `obj/` in the repository and deletes it afterwards. An optional `-PackageSource` points to a local NuGet package cache for offline builds. Release signing is separate and requires the organization's code-signing certificate.
+
+Build the installer only with this script. Running `installer/LabTrackSetup.csproj` from Visual Studio starts Setup without the applications packed inside, and installing then fails with "This installer was built without a LabTrack payload."
+
+### Putting a build on a PC
+
+1. Copy `dist/LabTrackSetup.exe` and `dist/README.md` to the PC.
+2. On a Server with real data, back up the SQL database first.
+3. Run `LabTrackSetup.exe` and choose the role for that PC.
+4. Select **Install** on a PC without LabTrack, following `README.md`, or **Install update** on a PC that already has it. An update keeps the database, settings, and data.
+5. Wait for "Installed and responding", then open the dashboard and check the change.
+6. Update the Server first, then each Master PC.
+
+On a development PC, stop the API in Visual Studio before installing, because both use port 7173, and choose **Create a new, empty database** with its own name so the development database is left alone. While the installed service runs, the API cannot start in Visual Studio on the same port; stop the service with `sc stop LabTrackServer` first.
+
+### Sharing the installer
+
+`dist/` is ignored by git, and GitHub rejects files over 100 MB, so the installer is never committed. Share it on a USB drive or as a file attached to a GitHub Release.
+
+### If the build fails
+
+| Message | Fix |
+|---|---|
+| "Frontend dependencies are missing" | Run `npm --prefix labtrack_frontend ci` |
+| "Publishing … failed" | The code does not compile. Open the solution in Visual Studio, fix the errors, and build again |
+| "Building the dashboard failed" | A frontend error. Run `npm --prefix labtrack_frontend run build` to see it |
+| "Could not find file …" or disk errors | Free disk space, then build again |
