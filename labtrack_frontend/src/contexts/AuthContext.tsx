@@ -29,6 +29,7 @@ const PERMISSIONS: Record<Role, string[]> = {
     "/class-status",
     "/make-up-classes",
     "/academic-years",
+    "/laboratories",
     "/email-reminders",
     
     "/confirm-session", "/imports",
@@ -46,6 +47,7 @@ const PERMISSIONS: Record<Role, string[]> = {
     "/class-status",
     "/make-up-classes",
     "/academic-years",
+    "/laboratories",
     "/email-reminders",
     
     "/confirm-session", "/imports",

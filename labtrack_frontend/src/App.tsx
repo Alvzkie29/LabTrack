@@ -24,6 +24,7 @@ import { AttendanceReportsPage } from "@/pages/client/AttendanceReport";
 import { ClassStatusPage } from "@/pages/client/ClassStatus";
 import { WeeklyReportPage } from "@/pages/client/WeeklyReport";
 import { AcademicYearsPage } from "@/pages/client/AcademicYears";
+import { LaboratoriesPage } from "@/pages/client/Laboratories";
 import { MakeUpClassesPage } from "@/pages/client/MakeUpClasses";
 import { EmailRemindersPage } from "@/pages/client/EmailReminders";
 import { UsersPage } from "@/pages/client/Users";
@@ -66,6 +67,7 @@ function App() {
                 <Route path="/class-status" element={<ClassStatusPage />} />
                 <Route path="/weekly-report" element={<WeeklyReportPage />} />
                 <Route path="/academic-years" element={<AcademicYearsPage />} />
+                <Route path="/laboratories" element={<LaboratoriesPage />} />
                 <Route path="/make-up-classes" element={<MakeUpClassesPage />} />
                 <Route path="/email-reminders" element={<EmailRemindersPage />} />
                 <Route path="/users" element={<UsersPage />} />

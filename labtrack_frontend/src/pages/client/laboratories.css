@@ -1,0 +1,139 @@
+/* Laboratories — extras on top of the make-up page styles (mk-). */
+.mk-table.lb-table {
+  min-width: 720px;
+}
+.mk-table td {
+  vertical-align: middle;
+}
+.lb-name {
+  font-weight: 550;
+  color: #2f2530;
+}
+.lb-count {
+  font-size: 12.5px;
+  color: #7a6672;
+}
+.lb-count b {
+  font-weight: 650;
+  color: var(--mk-ink);
+}
+.lb-bar {
+  display: block;
+  width: 120px;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #f1ebe5;
+  overflow: hidden;
+}
+.lb-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mk-maroon);
+}
+tr.lb-off td {
+  color: #a38b98;
+}
+tr.lb-off .mk-lab,
+tr.lb-off .lb-name {
+  opacity: 0.6;
+}
+
+/* PCs drawer */
+.lb-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lb-step-head h3 {
+  margin: 0 !important;
+}
+.lb-add {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+}
+.lb-add-range {
+  grid-template-columns: 2fr 1fr 1fr auto;
+}
+.lb-add .mk-btn {
+  height: 40px;
+}
+.lb-sample {
+  display: block;
+  margin-top: 8px;
+}
+.lb-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f6ecea;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--mk-maroon);
+  letter-spacing: 0;
+}
+.lb-pc-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.lb-pc-table th {
+  padding: 8px 8px;
+  border-bottom: 1px solid #ece4dc;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8d7785;
+}
+.lb-pc-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #f2ece6;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+.lb-pc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.lb-pc-table tr.is-editing {
+  background: #fcf9f6;
+}
+.lb-pc-table input {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid #e0d5cc;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12.5px;
+  outline: none;
+}
+.lb-pc-table input:focus {
+  border-color: #b98483;
+  box-shadow: 0 0 0 3px #8000000d;
+}
+.lb-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.lb-row-actions .mk-btn + .mk-btn {
+  margin-left: 6px;
+}
+@media (max-width: 640px) {
+  .lb-add,
+  .lb-add-range {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lb-add .mk-btn {
+    grid-column: 1 / -1;
+  }
+}
