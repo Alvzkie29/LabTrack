@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 *.csv
 *.xlsx
+
+# LabTrack Setup build output (installer/Build-Installer.ps1)
+/dist/

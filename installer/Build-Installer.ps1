@@ -1,0 +1,74 @@
+[CmdletBinding()]
+param([string]$PackageSource)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+# Staged beside the repository (obj/ is ignored by git): about 1 GB, kept off the system drive's Temp folder,
+# where low disk space and temp-file cleanup interrupted builds.
+$stage = Join-Path $repo ('obj/LabTrackSetup-' + [Guid]::NewGuid().ToString('N'))
+$payload = Join-Path $stage 'payload'
+$server = Join-Path $payload 'Server'
+$master = Join-Path $payload 'Master'
+$artifacts = Join-Path $stage 'artifacts'
+$setup = Join-Path $stage 'setup'
+$output = Join-Path $repo 'dist'
+$frontend = Join-Path $repo 'labtrack_frontend'
+$vite = Join-Path $frontend 'node_modules/vite/bin/vite.js'
+if (-not (Test-Path -LiteralPath $vite)) {
+    throw 'Frontend dependencies are missing. Run npm ci in labtrack_frontend, then build the installer again.'
+}
+
+function Publish-Project([string]$project, [string]$destination, [string[]]$extra = @()) {
+    $arguments = @('publish', (Join-Path $repo $project), '-c', 'Release', '-r', 'win-x64',
+        '--self-contained', 'true', '--artifacts-path', $artifacts, '-o', $destination)
+    if ($PackageSource) { $arguments += @('--source', $PackageSource, '-p:NuGetAudit=false') }
+    & dotnet @arguments @extra
+    if ($LASTEXITCODE -ne 0) { throw "Publishing $project failed." }
+}
+
+try {
+New-Item -ItemType Directory -Force -Path $server, $master, $output | Out-Null
+Publish-Project 'LabTrack.API/LabTrack.API.csproj' $server
+Publish-Project 'LabSyncService/LabSyncService.csproj' $master
+
+# Vite must see an explicitly empty value so the hosted dashboard uses its own HTTPS origin.
+$build = [System.Diagnostics.ProcessStartInfo]::new()
+$build.FileName = (Get-Command node).Source
+$build.WorkingDirectory = $frontend
+$build.Arguments = ('"{0}" build --outDir "{1}"' -f $vite, (Join-Path $server 'wwwroot'))
+$build.UseShellExecute = $false
+$build.EnvironmentVariables['VITE_API_URL'] = ''
+$viteProcess = [System.Diagnostics.Process]::Start($build)
+try {
+    $viteProcess.WaitForExit()
+    if ($viteProcess.ExitCode -ne 0) { throw 'Building the dashboard failed.' }
+} finally { $viteProcess.Dispose() }
+
+# The wizard creates production configuration separately for each machine.
+foreach ($roleDirectory in @($server, $master)) {
+    Get-ChildItem -LiteralPath $roleDirectory -File -Filter 'appsettings*.json' | Remove-Item
+}
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = Join-Path $stage 'payload.zip'
+[System.IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
+Publish-Project 'installer/LabTrackSetup.csproj' $setup @(
+    '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+    '-p:EnableCompressionInSingleFile=true', "-p:SetupPayload=$archive"
+)
+$installer = Join-Path $output 'LabTrackSetup.exe'
+try {
+    Copy-Item -LiteralPath (Join-Path $setup 'LabTrackSetup.exe') -Destination $installer -Force
+} catch [System.IO.IOException] {
+    # Setup is open from dist, so Windows will not let the file be replaced.
+    $installer = Join-Path $output 'LabTrackSetup-new.exe'
+    Copy-Item -LiteralPath (Join-Path $setup 'LabTrackSetup.exe') -Destination $installer -Force
+    Write-Warning "LabTrackSetup.exe is in use. The new build was saved as $installer."
+}
+# The step-by-step guide travels with the installer.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SETUP-GUIDE.md') -Destination (Join-Path $output 'README.md') -Force
+Get-FileHash -LiteralPath $installer -Algorithm SHA256
+} finally {
+    # Each build stages about 1 GB of published files; they are not needed once the installer is copied.
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+}

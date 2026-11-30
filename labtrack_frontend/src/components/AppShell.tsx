@@ -19,7 +19,7 @@ import {
   Monitor,
   Upload,
   CalendarRange,
-  FlaskConical,
+  Computer,
   CalendarClock,
   Mail,
   ChevronRight,
@@ -74,7 +74,7 @@ const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: "administration", label: "Administration", items: [
     { to: "/academic-years", label: "Academic Years", icon: <CalendarRange className={IC} strokeWidth={1.75} /> },
-    { to: "/laboratories", label: "Laboratories", icon: <FlaskConical className={IC} strokeWidth={1.75} /> },
+    { to: "/laboratories", label: "Laboratories", icon: <Computer className={IC} strokeWidth={1.75} /> },
     { to: "/imports",           label: "Import",             icon: <Upload className={IC} strokeWidth={1.75} /> },
     { to: "/email-reminders", label: "Email Reminders", icon: <Mail className={IC} strokeWidth={1.75} /> },
     { to: "/audit-log",         label: "Audit Log",          icon: <ShieldAlert className={IC} strokeWidth={1.75} /> },
