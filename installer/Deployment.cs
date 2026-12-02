@@ -17,14 +17,15 @@ using Microsoft.Win32;
 
 namespace LabTrack.Setup;
 
-internal enum MachineRole { Server, Master }
+// Agent is a student PC: the PC Agent, started at each sign-in. It has no service, port, or certificate of its own.
+internal enum MachineRole { Server, Master, Agent }
 internal record InstallRequest(MachineRole Role, string Url, string Instance, string Database, string Password,
     string? SqlMedia, bool AllowLan, bool TrustLocalCertificate, ServerPairing? Pairing, LabOption? Lab, string Folder, bool NewDatabase);
 // Verified is set only after the installed service has answered its health check.
 internal record Installation(string Url, string Release, string CertificateSha256, bool Verified = false);
 internal enum HealthCheck { FirstInstall, Update, Rollback }
 
-internal static class Deployment
+internal static partial class Deployment
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -76,8 +77,18 @@ internal static class Deployment
         using var key = Registry.LocalMachine.CreateSubKey(RegistryPath);
         key.SetValue(role + "Folder", Path.Combine(full, role.ToString()));
     }
-    private static string ServiceName(MachineRole role) => role == MachineRole.Server ? "LabTrackServer" : "LabTrackMaster";
-    private static string ExeName(MachineRole role) => role == MachineRole.Server ? "LabTrack.API.exe" : "LabSyncService.exe";
+    private static string ServiceName(MachineRole role) => role switch
+    {
+        MachineRole.Server => "LabTrackServer",
+        MachineRole.Master => "LabTrackMaster",
+        _ => "LabTrackAgent" // never created; the PC Agent starts at sign-in instead
+    };
+    private static string ExeName(MachineRole role) => role switch
+    {
+        MachineRole.Server => "LabTrack.API.exe",
+        MachineRole.Master => "LabSyncService.exe",
+        _ => "LabTrackAgent.exe"
+    };
     private static SecurityIdentifier ServiceIdentity(MachineRole role) => new(
         role == MachineRole.Server ? WellKnownSidType.NetworkServiceSid : WellKnownSidType.LocalServiceSid, null);
     private static string IdentityName(MachineRole role) => ServiceIdentity(role).Translate(typeof(NTAccount)).Value;
@@ -99,7 +110,7 @@ internal static class Deployment
     }
 
     /// <summary>True when a first install was started on this PC but never passed its health check.</summary>
-    public static bool HasUnfinishedInstall(MachineRole role) => ReadInstallation(role) is null
+    public static bool HasUnfinishedInstall(MachineRole role) => role == MachineRole.Agent ? AgentInstallUnfinished() : ReadInstallation(role) is null
         && (File.Exists(InstallationPath(role)) || File.Exists(Path.Combine(Root(role), ConfigFile)) || OwnsService(role));
 
     public static string[] SqlInstances()

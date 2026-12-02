@@ -42,10 +42,21 @@ internal sealed class SetupWindow : Form
     private readonly Button _changeAddress = ActionButton("Change address");
     private readonly Button _uninstall = ActionButton("Uninstall…");
     private readonly Button _repair = ActionButton("Pair again with this file");
+    private readonly Button _exportStudent = ActionButton("Export student PC file");
+    private readonly TextBox _studentFilePath = new() { ReadOnly = true };
+    private readonly ComboBox _pcName = new() { DropDownStyle = ComboBoxStyle.DropDown };
+    private readonly TextBox _emergency = PasswordBox();
+    private readonly TextBox _emergencyConfirm = PasswordBox();
+    private readonly CheckBox _lock = new() { Text = "Lock this PC until a student signs in (turn off only for testing)", Checked = true, AutoSize = true };
     private readonly List<Control> _pairingControls = [];
     private readonly List<Control> _serverControls = [];
     private readonly List<Control> _masterControls = [];
+    private readonly List<Control> _agentControls = [];
+    private readonly List<Control> _networkControls = [];
     private ServerPairing? _pairing;
+    private StudentPcFile? _studentFile;
+    private FlowLayoutPanel? _content;
+    private Control[] _order = [];
     private Installation? _existing;
     private bool _busy;
 
@@ -72,20 +83,20 @@ internal sealed class SetupWindow : Form
             Text = "LabTrack Setup", ForeColor = Maroon, AutoSize = true, Font = new Font("Segoe UI", 22, FontStyle.Bold)
         });
         content.Controls.Add(new Label { Text = "Choose the role for this computer.", AutoSize = true });
-        _role.Items.AddRange(["Server", "Master PC"]);
+        _role.Items.AddRange(["Server", "Master PC", "Student PC"]);
         _role.Width = 480;
         content.Controls.Add(_role);
 
-        AddField(content, "Install folder (LabTrack adds a Server or Master subfolder)", _folder);
+        AddField(content, "Install folder (LabTrack adds a Server, Master, or Agent subfolder)", _folder);
         content.Controls.Add(_browseFolder);
         _browseFolder.Click += (_, _) =>
         {
             using var dialog = new FolderBrowserDialog { InitialDirectory = _folder.Text, ShowNewFolderButton = true };
             if (dialog.ShowDialog(this) == DialogResult.OK) _folder.Text = dialog.SelectedPath;
         };
-        AddField(content, "Address other PCs use for this computer (the computer name survives IP changes)", _address);
+        AddField(content, "Address other PCs use for this computer (the computer name survives IP changes)", _address, _networkControls);
         content.Controls.Add(_changeAddress);
-        AddField(content, "HTTPS port", _port);
+        AddField(content, "HTTPS port", _port, _networkControls);
         AddField(content, "Local SQL Server instance", _instance, _serverControls);
         AddField(content, "Database name", _database, _serverControls);
         Add(content, _newDatabase, _serverControls);
@@ -111,11 +122,25 @@ internal sealed class SetupWindow : Form
         Add(content, _loadLabs, _masterControls);
         AddField(content, "Laboratory", _lab, _masterControls);
 
-        content.Controls.AddRange([_lan, _trust, _install, _status]);
+        var browseStudent = ActionButton("Choose student PC file…");
+        browseStudent.Click += (_, _) => ShowErrors(ChooseStudentPcFile);
+        AddField(content, "Student PC file exported by this laboratory's Master PC", _studentFilePath, _agentControls);
+        Add(content, browseStudent, _agentControls);
+        AddField(content, "This PC's name (as listed under the laboratory's workstations on the dashboard)", _pcName, _agentControls);
+        AddField(content, "Staff emergency code for when the Server and Master PC are both down (optional, at least 6 characters)", _emergency, _agentControls);
+        AddField(content, "Type the emergency code again", _emergencyConfirm, _agentControls);
+        Add(content, _lock, _agentControls);
+
+        Add(content, _lan, _networkControls);
+        Add(content, _trust, _networkControls);
+        content.Controls.AddRange([_install, _status]);
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 9, 0, 0) };
-        actions.Controls.AddRange([_open, _export, _certificate]);
+        actions.Controls.AddRange([_open, _export, _certificate, _exportStudent]);
         content.Controls.Add(actions);
         content.Controls.Add(_uninstall);
+        _content = content;
+        _order = content.Controls.Cast<Control>().ToArray();
+        Shown += (_, _) => KeepOrder();
 
         _install.BackColor = Maroon;
         _install.ForeColor = Color.White;
@@ -127,6 +152,7 @@ internal sealed class SetupWindow : Form
         _repair.Click += async (_, _) => await DoAsync(RepairAsync);
         _uninstall.Click += async (_, _) => await DoAsync(UninstallAsync);
         _export.Click += (_, _) => ShowErrors(ExportPairing);
+        _exportStudent.Click += async (_, _) => await DoAsync(ExportStudentPcFileAsync);
         _certificate.Click += (_, _) => ShowErrors(ExportCertificate);
         _open.Click += (_, _) => ShowErrors(() =>
         {
@@ -155,14 +181,20 @@ internal sealed class SetupWindow : Form
     private void SelectRole()
     {
         var server = Role == MachineRole.Server;
+        var master = Role == MachineRole.Master;
+        var agent = Role == MachineRole.Agent;
         _existing = Deployment.ReadInstallation(Role);
         var installedUrl = _existing is null ? null : new Uri(_existing.Url);
         foreach (var control in _serverControls) control.Visible = server && _existing is null;
-        foreach (var control in _masterControls) control.Visible = !server && _existing is null;
+        foreach (var control in _masterControls) control.Visible = master && _existing is null;
         // An installed Master PC keeps the pairing fields so it can follow a Server whose address changed.
-        foreach (var control in _pairingControls) control.Visible = !server;
-        _repair.Visible = !server && _existing is not null;
-        _changeAddress.Visible = _uninstall.Visible = _existing is not null;
+        foreach (var control in _pairingControls) control.Visible = master;
+        // An installed student PC keeps its fields so a new file or PC name can be applied with Install update.
+        foreach (var control in _agentControls) control.Visible = agent;
+        foreach (var control in _networkControls) control.Visible = !agent;
+        _repair.Visible = master && _existing is not null;
+        _changeAddress.Visible = !agent && _existing is not null;
+        _uninstall.Visible = _existing is not null;
         _address.Items.Clear();
         var addresses = LocalNetwork.Addresses();
         _address.Items.AddRange([Environment.MachineName, .. addresses]);
@@ -180,10 +212,100 @@ internal sealed class SetupWindow : Form
             : Deployment.HasUnfinishedInstall(Role)
                 ? "An earlier installation on this PC did not finish. Check the settings and select Install to try again. Existing LabTrack data is kept."
                 : "";
-        _open.Visible = _certificate.Visible = _existing is not null;
+        _open.Visible = _certificate.Visible = !agent && _existing is not null;
         _export.Visible = server && _existing is not null;
+        _exportStudent.Visible = master && _existing is not null;
         _pairingPassword.Clear();
         _adminPassword.Clear();
+        _emergency.Clear();
+        _emergencyConfirm.Clear();
+        if (agent) ShowStudentPc();
+        KeepOrder();
+    }
+
+    // Windows moves a field when it is shown for the first time, which put "Connect and load laboratories"
+    // above the pairing file. The fields are put back in the order they were added.
+    private void KeepOrder()
+    {
+        if (_content is null) return;
+        _content.SuspendLayout();
+        for (var index = 0; index < _order.Length; index++)
+            if (_content.Controls.GetChildIndex(_order[index]) != index) _content.Controls.SetChildIndex(_order[index], index);
+        _content.ResumeLayout();
+    }
+
+    // Shows the file and settings of the installed PC Agent, if any, until another file is chosen.
+    private void ShowStudentPc()
+    {
+        var (file, settings) = Deployment.ReadStudentPc();
+        _studentFile = null;
+        _studentFilePath.Text = file is null ? "" : $"In use: laboratory {file.RoomCode}, exported {file.ExportedAtUtc.ToLocalTime():g}";
+        FillPcNames(file, settings?.PcIdentifier);
+        _lock.Checked = settings?.LockEnabled ?? true;
+        if (_existing is not null)
+            _status.Text = $"Installed. This PC is {settings?.PcIdentifier} in laboratory {file?.RoomCode}, using the Server at {_existing.Url}"
+                + Environment.NewLine + "Select Install update to apply a new version, file, PC name, or emergency code. Leave the emergency code empty to keep the current one.";
+    }
+
+    private void FillPcNames(StudentPcFile? file, string? current)
+    {
+        _pcName.Items.Clear();
+        if (file is null) { _pcName.Text = current ?? ""; return; }
+        _pcName.Items.AddRange([.. file.Workstations]);
+        _pcName.Text = file.Workstations.FirstOrDefault(w => w.Equals(current, StringComparison.OrdinalIgnoreCase))
+            ?? file.Workstations.FirstOrDefault(w => w.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            ?? current ?? "";
+    }
+
+    private void ChooseStudentPcFile()
+    {
+        using var dialog = new OpenFileDialog { Filter = $"LabTrack student PC file (*{StudentPcFile.Extension})|*{StudentPcFile.Extension}", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var file = StudentPcFile.Open(dialog.FileName);
+        _studentFile = file;
+        _studentFilePath.Text = dialog.FileName;
+        FillPcNames(file, _pcName.Text.Length > 0 ? _pcName.Text : null);
+        _status.Text = $"Laboratory {file.RoomCode}: Server {file.ServerUrl}, Master PC {file.MasterUrl}. {file.Workstations.Count} workstation(s) listed.";
+    }
+
+    private async Task ExportStudentPcFileAsync()
+    {
+        _status.Text = "Reading the laboratory's workstations from the Server…";
+        var file = await Deployment.CreateStudentPcFileAsync();
+        using var dialog = new SaveFileDialog
+        {
+            Filter = $"LabTrack student PC file (*{StudentPcFile.Extension})|*{StudentPcFile.Extension}",
+            FileName = $"LabTrack-{file.RoomCode}{StudentPcFile.Extension}"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) { _status.Text = ""; return; }
+        file.Save(dialog.FileName);
+        _status.Text = $"Student PC file saved for laboratory {file.RoomCode} with {file.Workstations.Count} workstation(s). "
+            + "It holds no passwords or keys. Run Setup on each student PC and choose Student PC.";
+    }
+
+    private async Task InstallAgentAsync()
+    {
+        if (_existing is null && _studentFile is null) throw new InvalidOperationException("Choose the student PC file exported by this laboratory's Master PC.");
+        if (_pcName.Text.Trim().Length == 0) throw new InvalidOperationException("Choose this PC's name.");
+        if (_emergency.Text != _emergencyConfirm.Text) throw new InvalidOperationException("The two emergency codes don't match.");
+        if (_emergency.TextLength is > 0 and < 6) throw new InvalidOperationException("Use an emergency code of at least 6 characters, or leave it empty.");
+        var request = new AgentRequest(_studentFile, _pcName.Text, _emergency.TextLength > 0 ? _emergency.Text : null, _lock.Checked, _folder.Text);
+        var first = _existing is null;
+        try
+        {
+            var progress = new Progress<string>(message => _status.Text = message);
+            _existing = await Task.Run(() => Deployment.InstallAgentAsync(request, progress));
+        }
+        finally
+        {
+            _emergency.Clear();
+            _emergencyConfirm.Clear();
+        }
+        var name = Deployment.ReadStudentPc().Settings?.PcIdentifier;
+        SelectRole();
+        _status.Text = (first ? "The PC Agent is installed." : "The PC Agent is updated.")
+            + $" It starts at the next sign-in on this PC as {name}."
+            + Environment.NewLine + "Sign out and sign in again to start it now. A PC Agent already running keeps its old settings until its user signs out.";
     }
 
     private static void Browse(TextBox destination, string filter)
@@ -208,6 +330,7 @@ internal sealed class SetupWindow : Form
 
     private async Task InstallAsync()
     {
+        if (Role == MachineRole.Agent) { await InstallAgentAsync(); return; }
         if (_existing is null && Role == MachineRole.Master && (_pairing is null || _lab.SelectedItem is null))
             throw new InvalidOperationException("Connect using the pairing file and choose this computer’s laboratory.");
         var media = _sqlMedia.TextLength > 0 ? _sqlMedia.Text : null;
@@ -274,6 +397,16 @@ internal sealed class SetupWindow : Form
 
     private async Task UninstallAsync()
     {
+        if (Role == MachineRole.Agent)
+        {
+            if (MessageBox.Show(this, "The PC Agent, its settings, its start at sign-in, and the LabTrack certificates this PC trusts are removed. "
+                    + "A PC Agent that is running now is closed, so anyone signed in is no longer locked.",
+                    "Uninstall LabTrack PC Agent", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            await Task.Run(() => Deployment.UninstallAgentAsync(new Progress<string>(message => _status.Text = message)));
+            SelectRole();
+            _status.Text = "The LabTrack PC Agent was removed from this PC.";
+            return;
+        }
         var role = Role;
         var server = role == MachineRole.Server;
         var name = server ? "Server" : "Master PC";
@@ -364,7 +497,7 @@ internal sealed class SetupWindow : Form
     private async Task DoAsync(Func<Task> action)
     {
         _busy = true;
-        _role.Enabled = _install.Enabled = _loadLabs.Enabled = _export.Enabled = _certificate.Enabled = _open.Enabled = _browseFolder.Enabled = _changeAddress.Enabled = _repair.Enabled = _uninstall.Enabled = false;
+        _role.Enabled = _install.Enabled = _loadLabs.Enabled = _export.Enabled = _certificate.Enabled = _open.Enabled = _browseFolder.Enabled = _changeAddress.Enabled = _repair.Enabled = _uninstall.Enabled = _exportStudent.Enabled = false;
         try { await action(); }
         catch (HttpRequestException)
         {
@@ -374,7 +507,7 @@ internal sealed class SetupWindow : Form
         finally
         {
             _busy = false;
-            _role.Enabled = _install.Enabled = _loadLabs.Enabled = _export.Enabled = _certificate.Enabled = _open.Enabled = _changeAddress.Enabled = _repair.Enabled = _uninstall.Enabled = true;
+            _role.Enabled = _install.Enabled = _loadLabs.Enabled = _export.Enabled = _certificate.Enabled = _open.Enabled = _changeAddress.Enabled = _repair.Enabled = _uninstall.Enabled = _exportStudent.Enabled = true;
             _browseFolder.Enabled = _existing is null;
         }
     }

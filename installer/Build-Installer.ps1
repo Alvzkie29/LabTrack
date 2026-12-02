@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([string]$PackageSource)
+param(
+    [string]$PackageSource,
+    # The PC Agent lives in its own repository, checked out next to this one by default.
+    [string]$AgentProject
+)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -9,6 +13,11 @@ $stage = Join-Path $repo ('obj/LabTrackSetup-' + [Guid]::NewGuid().ToString('N')
 $payload = Join-Path $stage 'payload'
 $server = Join-Path $payload 'Server'
 $master = Join-Path $payload 'Master'
+$agent = Join-Path $payload 'Agent'
+if (-not $AgentProject) { $AgentProject = Join-Path (Split-Path -Parent $repo) 'LabTrackPCAgent/LabTrackAgent.csproj' }
+if (-not (Test-Path -LiteralPath $AgentProject)) {
+    throw "The PC Agent project was not found at $AgentProject. Check out LabTrackPCAgent next to this repository, or pass -AgentProject."
+}
 $artifacts = Join-Path $stage 'artifacts'
 $setup = Join-Path $stage 'setup'
 $output = Join-Path $repo 'dist'
@@ -19,7 +28,8 @@ if (-not (Test-Path -LiteralPath $vite)) {
 }
 
 function Publish-Project([string]$project, [string]$destination, [string[]]$extra = @()) {
-    $arguments = @('publish', (Join-Path $repo $project), '-c', 'Release', '-r', 'win-x64',
+    if (-not [System.IO.Path]::IsPathRooted($project)) { $project = Join-Path $repo $project }
+    $arguments = @('publish', $project, '-c', 'Release', '-r', 'win-x64',
         '--self-contained', 'true', '--artifacts-path', $artifacts, '-o', $destination)
     if ($PackageSource) { $arguments += @('--source', $PackageSource, '-p:NuGetAudit=false') }
     & dotnet @arguments @extra
@@ -27,9 +37,12 @@ function Publish-Project([string]$project, [string]$destination, [string[]]$extr
 }
 
 try {
-New-Item -ItemType Directory -Force -Path $server, $master, $output | Out-Null
+New-Item -ItemType Directory -Force -Path $server, $master, $agent, $output | Out-Null
 Publish-Project 'LabTrack.API/LabTrack.API.csproj' $server
 Publish-Project 'LabSyncService/LabSyncService.csproj' $master
+Publish-Project $AgentProject $agent
+# Setup writes each student PC's own agent.config.json; debug symbols are not needed on the PCs.
+Get-ChildItem -LiteralPath $agent -File | Where-Object { $_.Name -eq 'agent.config.json' -or $_.Extension -eq '.pdb' } | Remove-Item
 
 # Vite must see an explicitly empty value so the hosted dashboard uses its own HTTPS origin.
 $build = [System.Diagnostics.ProcessStartInfo]::new()

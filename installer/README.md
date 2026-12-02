@@ -1,6 +1,6 @@
 # LabTrack Windows Setup
 
-`dist/LabTrackSetup.exe` installs either the Server or Master PC role on a Windows x64 computer. The executable includes the LabTrack applications, dashboard, and .NET runtimes. Windows administrator access is required.
+`dist/LabTrackSetup.exe` installs the Server, Master PC, or Student PC role on a Windows x64 computer. The executable includes the LabTrack applications, dashboard, PC Agent, and .NET runtimes. Windows administrator access is required.
 
 For step-by-step instructions to hand to the people installing LabTrack, see [SETUP-GUIDE.md](SETUP-GUIDE.md). The build copies it to `dist/README.md` beside the installer.
 
@@ -21,6 +21,16 @@ Setup installs each role into its own subfolder of the **Install folder**, which
 3. Confirm the suggested LAN address and select **Install**. Setup starts Lab Sync Service and checks that it can receive its first snapshot. The default Master PC service port is 5080.
 
 Setup can trust the generated HTTPS certificate on the computer where it runs. The Master PC checks the Server certificate using the fingerprint in the pairing file. Browsers and workstation agents on other devices still need to trust the relevant public certificates according to the institution’s device policy. Use **Export public certificate** to obtain the public `.cer` for distribution.
+
+## Student PC
+
+1. On the laboratory's Master PC, select **Export student PC file**. Setup reads the laboratory's room code and workstation names from the Server with the Master PC's sync key, and writes a `.labtrackpc` file with the Server and Master PC URLs, their public certificates, and the workstation names. The file holds no secrets.
+2. On each student PC, run Setup and choose **Student PC**. Choose the file, pick the PC's workstation name, and optionally set a staff emergency code (stored as a salted PBKDF2 hash in the format the PC Agent checks).
+3. Select **Install**. Setup adds the two certificates to the computer's trusted roots after checking that each is a non-CA certificate for its URL, then checks `api/agent/health` on the Server and `/health` on the Master PC with Windows' normal certificate validation. It installs the PC Agent into a `release-*` folder with its `agent.config.json`, and starts it at every sign-in through `HKLM\...\CurrentVersion\Run`.
+
+The Agent folder is readable by users and writable only by administrators and SYSTEM. **Install update** switches the sign-in entry to a new release but leaves a running PC Agent alone, so a student's session is never unlocked by an update; old releases are deleted once nothing uses them. **Uninstall** closes running PC Agents, turns the lock screen's Task Manager, Lock, and Change password policies back on for signed-in users, and removes the certificates unless a Server or Master PC on the same computer uses them.
+
+The build publishes the PC Agent from `../LabTrackPCAgent/LabTrackAgent.csproj`; pass `-AgentProject` to use another checkout.
 
 ## If an installation fails
 

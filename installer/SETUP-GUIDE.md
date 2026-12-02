@@ -1,12 +1,12 @@
 # LabTrack Setup Guide
 
-`LabTrackSetup.exe` installs LabTrack on Windows 10/11 (64-bit). The one file contains the Server, the dashboard, and the Master PC service. No .NET installation is needed.
+`LabTrackSetup.exe` installs LabTrack on Windows 10/11 (64-bit). The one file contains the Server, the dashboard, the Master PC service, and the PC Agent for student PCs. No .NET installation is needed.
 
 | Computer | What to install | Installed by |
 |---|---|---|
 | Server PC | Server role: API, database, dashboard | `LabTrackSetup.exe` |
 | Master PC of each laboratory | Master PC role: offline attendance for that laboratory | `LabTrackSetup.exe` |
-| Student PCs | PC Agent | By hand (see section 5) |
+| Student PCs | Student PC role: the PC Agent lock screen | `LabTrackSetup.exe` |
 
 Do the sections in order. Each computer needs the one before it.
 
@@ -16,7 +16,7 @@ Do the sections in order. Each computer needs the one before it.
 - **SQL Server Express** on the Server PC. If it is missing, download Microsoft's SQL Server Express media, extract it, and point Setup at its `setup.exe`.
 - **Same network** for all computers, set to **Private** in Windows: Settings > Network & internet > the network > Private. Setup's firewall rule does not apply on a Public network.
 - **Free ports.** Close any other running copy of LabTrack: the API in Visual Studio or a `LabTrack.API.exe` window (port 7173), and any `LabSyncService.exe` window (port 5080).
-- **USB drive** with `LabTrackSetup.exe`. For the student PCs also bring `LabTrackAgent.exe` and `agent.config.json`.
+- **USB drive** with `LabTrackSetup.exe`.
 
 ### Choose how the computers find each other
 
@@ -52,7 +52,7 @@ The Server must be running, and its laboratory must exist on the dashboard.
 4. Select **Choose pairing file…**, enter its password, and select **Connect and load laboratories**.
 5. Choose this PC's laboratory and select **Install**. Setup waits until the first snapshot arrives from the Server, which can take up to 90 seconds.
 6. Open `https://localhost:5080/`. The Master PC's status page should say it is connected and show the laboratory, the time of the last update, and the number of students in the offline list.
-7. Select **Export public certificate** and save `LabTrack-Master.cer` to the USB drive.
+7. Select **Export student PC file** and save `LabTrack-CL1.labtrackpc` (named after the laboratory) to the USB drive. It lists the laboratory's workstations, so add every student PC on the dashboard's Laboratories page first. It holds the two addresses and public certificates only, no passwords or keys.
 
 ## 4. Files that end up on the USB drive
 
@@ -60,22 +60,24 @@ The Server must be running, and its laboratory must exist on the dashboard.
 |---|---|---|
 | `LabTrackSetup.exe` | The build | Server PC and every Master PC |
 | `LabTrack-Server.labtrackpair` | Export pairing file on the Server | Every Master PC |
-| `LabTrack-Server.cer` | Export public certificate on the Server | Student PCs and any PC that opens the dashboard |
-| `LabTrack-Master.cer` | Export public certificate on a Master PC | That laboratory's student PCs |
-| `LabTrackAgent.exe`, `agent.config.json` | The PC Agent build | Student PCs |
+| `LabTrackSetup.exe` | The build | Also every student PC |
+| `LabTrack-CL1.labtrackpc` | Export student PC file on a Master PC | That laboratory's student PCs |
+| `LabTrack-Server.cer` | Export public certificate on the Server | Any other PC that opens the dashboard |
 
 ## 5. Student PCs
 
-Setup does not install the PC Agent yet.
+The Server and the laboratory's Master PC must be running.
 
-1. Trust the certificates: double-click `LabTrack-Server.cer`, select **Install Certificate**, **Local Machine**, **Place all certificates in the following store**, **Trusted Root Certification Authorities**. Do the same for `LabTrack-Master.cer`.
-2. Copy `LabTrackAgent.exe` and `agent.config.json` to `C:\LabTrack\agent`.
-3. Edit `agent.config.json` with the same addresses chosen in Setup:
-   - `ApiBaseUrl`: `https://SERVER:7173/api`
-   - `MasterPcUrl`: `https://MASTER:5080`
-   - `PcIdentifier`: the PC's code on the Laboratories page, such as `CL1-PC01`
-4. In a browser on the student PC, open `https://SERVER:7173/api/agent/health` and `https://MASTER:5080/health`. Both should load with a padlock and no warning.
-5. Start `LabTrackAgent.exe`.
+1. Run `LabTrackSetup.exe` and choose **Student PC**.
+2. **Install folder:** choose a folder outside Deep Freeze, such as `D:\LabTrack`. Setup adds an `Agent` subfolder. Students can read it but not change it.
+3. Select **Choose student PC file…** and pick the laboratory's `.labtrackpc` file.
+4. **This PC's name:** pick it from the list. Setup preselects it when the Windows computer name matches a workstation.
+5. **Emergency code (optional):** a code of at least 6 characters that staff can type to unlock the PC when the Server and the Master PC are both down. No attendance is recorded with it.
+6. Keep **Lock this PC until a student signs in** ticked. Untick it only for testing.
+7. Select **Install**. Setup trusts the Server and Master PC certificates, checks that both answer from this PC, and sets the PC Agent to start at every Windows sign-in.
+8. Sign out and sign in again. The LabTrack lock screen appears.
+
+Anyone who signs in to Windows on this PC gets the lock screen, administrators included. Staff can unlock it for maintenance with their own LabTrack account, which the Server records in the audit log.
 
 ## 6. Starting and stopping
 
@@ -121,15 +123,18 @@ Open Setup on the PC whose address changed. It shows a message when the installe
 1. **On the Server:** type the new address or the computer name and select **Change address**. The database, keys, port, and data are kept.
 2. Select **Export pairing file** again. If Setup says the certificate changed, select **Export public certificate** again as well.
 3. **On each Master PC:** open Setup, choose the new pairing file, enter its password, and select **Pair again with this file**. The laboratory and queued attendance are kept.
-4. **On the student PCs:** update the address in `agent.config.json`, and install the new certificate if it changed.
+4. **On each Master PC:** select **Export student PC file** again.
+5. **On the student PCs:** open Setup, choose **Student PC**, pick the new file, and select **Install update**. The PC name and emergency code are kept.
 
-When a Master PC's own address changes, use **Change address** on that Master PC, then update `MasterPcUrl` on its student PCs.
+When a Master PC's own address changes, use **Change address** on that Master PC, then do steps 4 and 5 for its laboratory.
 
 Changing from an IP address to the computer name keeps the same certificate, so it only has to be done once.
 
 ## 8. Updating
 
 Back up the SQL database first. Then run the newer `LabTrackSetup.exe` on the same PC, choose the same role, and select **Install update**. The database, certificate, settings, attachments, and queued attendance are kept. If the new version does not start, Setup puts the previous version back and says whether it is responding.
+
+On a student PC, **Install update** also applies a newly chosen student PC file, PC name, or emergency code; leave the emergency code empty to keep the current one. A PC Agent that is already running keeps its old version until its user signs out, so nobody's session is unlocked by the update.
 
 ## 9. If something goes wrong
 
@@ -147,6 +152,10 @@ Back up the SQL database first. Then run the newer `LabTrackSetup.exe` on the sa
 | "This PC no longer has the installed address" | The IP address changed | Follow section 7 |
 | Certificate warning in a browser | The PC does not trust the certificate, or a different address was typed | Install the exported `.cer` as a trusted root, and use the address chosen in Setup |
 | Another PC cannot open the dashboard | Firewall or network | Set the network to Private, check the address with `ping`, and turn off device isolation on a hotspot |
+| Student PC: "could not reach the Server" or "the Master PC" | That PC is off, or this PC cannot find it by name | Check it is running and test with `ping` from the student PC. If the name only answers sometimes, use IP addresses (section 1) |
+| Student PC: "does not accept the certificate" | The Server or Master PC certificate changed after the file was exported | Select **Export student PC file** again on the Master PC and use the new file |
+| Student PC: "is not a workstation of laboratory …" | The PC is missing from the laboratory on the dashboard, or the file is older than the change | Add it on the Laboratories page, export the student PC file again, and pick the name from the list |
+| Student PC lock screen says it can't reach the server | The Server is down; the PC Agent then tries the Master PC | Students can still log in through the Master PC. If both are down, staff can use the emergency code |
 | "A service named … already exists" | A LabTrack service was installed by hand earlier | Stop and remove that service, then run Setup again |
 
 ## 10. Removing LabTrack
@@ -157,6 +166,8 @@ Back up the SQL database first. Then run the newer `LabTrackSetup.exe` on the sa
    - **Server:** "Also delete uploaded attachments and report templates".
    - **Master PC:** "Also delete the offline snapshot and queued attendance". Setup shows how many attendance records have not been sent to the Server yet. Start the Server and wait for them to sync before deleting them.
 4. Select **Uninstall**.
+
+On a student PC there is no data checkbox: Setup closes the PC Agent, removes its files and its start at sign-in, and stops trusting the LabTrack certificates (unless this PC is also the Server or Master PC).
 
 Setup removes the Windows service, program files, settings, certificate trust, and firewall rule. Left unticked, the data folder stays, and a later install to the same folder uses it again.
 
