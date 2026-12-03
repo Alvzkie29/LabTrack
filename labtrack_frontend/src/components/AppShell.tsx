@@ -16,6 +16,7 @@ import {
   CalendarCheck,
   ShieldAlert,   
   FileSpreadsheet,
+  ClipboardList,
   Monitor,
   Upload,
   CalendarRange,
@@ -24,6 +25,7 @@ import {
   Mail,
   ChevronRight,
   ChevronDown,
+  Shuffle,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -63,12 +65,14 @@ const NAV_GROUPS: NavGroup[] = [
   { id: "operations", label: "Class operations", items: [
     { to: "/schedule",  label: "Schedule",  icon: <CalendarDays className={IC} strokeWidth={1.75} /> },
     { to: "/make-up-classes", label: "Make-up Classes", icon: <CalendarClock className={IC} strokeWidth={1.75} /> },
+    { to: "/lab-reassignments", label: "Lab Reassignments", icon: <Shuffle className={IC} strokeWidth={1.75} /> },
     { to: "/confirm-session",   label: "Confirm Sessions",   icon: <CheckCircle2 className={IC} strokeWidth={1.75} /> },
     { to: "/class-status",      label: "Class Status",       icon: <CalendarCheck className={IC} strokeWidth={1.75} /> },
   ] },
   { id: "reports", label: "Monitoring & reports", items: [
     { to: "/attendance-report", label: "Attendance Reports", icon: <FileSpreadsheet className={IC} strokeWidth={1.75} /> },
     { to: "/weekly-report",     label: "Weekly Report",      icon: <FileSpreadsheet className={IC} strokeWidth={1.75} /> },
+    { to: "/official-forms",    label: "Official Forms",     icon: <ClipboardList className={IC} strokeWidth={1.75} /> },
     { to: "/compliance-report", label: "Compliance Report", icon: <FileSpreadsheet className={IC} strokeWidth={1.75} /> },
     { to: "/at-risk",   label: "At Risk",   icon: <AlertCircle className={IC} strokeWidth={1.75} /> },
   ] },

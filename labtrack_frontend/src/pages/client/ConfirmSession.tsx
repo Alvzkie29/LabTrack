@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { confirmationSessionPath, readConfirmationSessionLink } from "@/utils/sessionConfirmationLink";
 import { PendingConfirmations } from "@/components/confirm-session/PendingConfirmations";
+import { LockStationButton } from "@/components/confirm-session/LockStationButton";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { CheckCircle2, AlertTriangle, Users, Building2, CalendarDays, ClipboardCheck, Search, Monitor, Video, ShieldCheck, ArrowRight, RefreshCw } from "lucide-react";
 import { useRole } from "@/contexts/RoleContext";
@@ -262,8 +263,11 @@ export function ConfirmSessionsPage() {
           <h1>Confirm a Session</h1>
           <p>Review attendance, verify the faculty member, and confirm laboratory hours.</p>
         </div>
-        <button className="confirm-reload" disabled={busy || loading || initialLoading} onClick={() => setRetry((n) => n + 1)}>
-          <RefreshCw size={14} /> Refresh</button>
+        <div className="confirm-heading-actions">
+          <LockStationButton labs={labs} defaultLabId={labId} disabled={busy || initialLoading} />
+          <button className="confirm-reload" disabled={busy || loading || initialLoading} onClick={() => setRetry((n) => n + 1)}>
+            <RefreshCw size={14} /> Refresh</button>
+        </div>
       </header>
 
       <ol className="confirm-steps" aria-label="Session confirmation workflow">

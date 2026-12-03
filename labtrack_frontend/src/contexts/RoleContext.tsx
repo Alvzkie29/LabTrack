@@ -20,16 +20,16 @@ const PERMISSIONS: Record<Role, string[]> = {
   Administrator: [
     "/dashboard", "/workstation", "/courses", "/at-risk", "/schedule",
     "/confirm-session", "/imports",
-    "/attendance-report", "/compliance-report", "/audit-log", "/users", "/settings", "/weekly-report", "/class-status", "/make-up-classes", "/academic-years", "/laboratories", "/email-reminders",
+    "/attendance-report", "/compliance-report", "/audit-log", "/users", "/settings", "/weekly-report", "/official-forms", "/class-status", "/make-up-classes", "/lab-reassignments", "/academic-years", "/laboratories", "/email-reminders",
   ],
   Custodian: [
     "/dashboard", "/workstation", "/courses", "/at-risk", "/schedule",
     "/confirm-session", "/imports",
-    "/attendance-report", "/compliance-report", "/audit-log", "/settings", "/weekly-report", "/class-status", "/make-up-classes", "/academic-years", "/laboratories", "/email-reminders",
+    "/attendance-report", "/compliance-report", "/audit-log", "/settings", "/weekly-report", "/official-forms", "/class-status", "/make-up-classes", "/lab-reassignments", "/academic-years", "/laboratories", "/email-reminders",
   ],
   LabAssistant: [
     "/dashboard", "/workstation", "/schedule", "/confirm-session", "/imports",
-    "/attendance-report", "/settings", "/class-status", "/make-up-classes",
+    "/attendance-report", "/official-forms", "/settings", "/class-status", "/make-up-classes", "/lab-reassignments",
   ],
   Faculty: [],
   Student: [],

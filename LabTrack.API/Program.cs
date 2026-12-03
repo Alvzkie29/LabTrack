@@ -72,6 +72,7 @@ builder.Services.AddAuthorization();
 
 // ---- App services ----
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<FacultyPins>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<ReminderService>();
 builder.Services.AddHostedService<ReminderScheduler>();
@@ -156,6 +157,18 @@ app.UseStaticFiles();
 
 app.UseCors("LabTrackFrontend");
 app.UseAuthentication();
+// A Faculty PIN station token may only reach the PIN station's own endpoints, whatever an
+// endpoint's [Authorize] allows, so a locked Master PC cannot credit hours or change records.
+app.Use(async (context, next) =>
+{
+    if (context.User.IsInRole(TokenService.StationRole) && !context.Request.Path.StartsWithSegments("/api/pinstation"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsync("This computer is locked to Faculty PIN mode. Ask laboratory staff to unlock it.");
+        return;
+    }
+    await next();
+});
 app.UseAuthorization();
 
 app.MapControllers();

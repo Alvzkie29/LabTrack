@@ -340,6 +340,69 @@ namespace LabTrack.API.Migrations
                     b.ToTable("CourseSections");
                 });
 
+            modelBuilder.Entity("LabTrack.Api.Models.LabReassignment", b =>
+                {
+                    b.Property<int>("ReassignmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ReassignmentId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time");
+
+                    b.Property<string>("FacultyId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LabId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MakeUpId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("ReleasedSectionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SectionId")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time");
+
+                    b.HasKey("ReassignmentId");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("FacultyId");
+
+                    b.HasIndex("MakeUpId");
+
+                    b.HasIndex("LabId", "Date");
+
+                    b.HasIndex("ReleasedSectionId", "Date");
+
+                    b.HasIndex("SectionId", "Date");
+
+                    b.ToTable("LabReassignments");
+                });
+
             modelBuilder.Entity("LabTrack.Api.Models.Laboratory", b =>
                 {
                     b.Property<int>("LabId")
@@ -948,6 +1011,53 @@ namespace LabTrack.API.Migrations
                     b.Navigation("Faculty");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("LabTrack.Api.Models.LabReassignment", b =>
+                {
+                    b.HasOne("LabTrack.Api.Models.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LabTrack.Api.Models.ApplicationUser", "Faculty")
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LabTrack.Api.Models.Laboratory", "Laboratory")
+                        .WithMany()
+                        .HasForeignKey("LabId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LabTrack.Api.Models.MakeUpClass", "MakeUpClass")
+                        .WithMany()
+                        .HasForeignKey("MakeUpId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LabTrack.Api.Models.CourseSection", "ReleasedSection")
+                        .WithMany()
+                        .HasForeignKey("ReleasedSectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LabTrack.Api.Models.CourseSection", "CourseSection")
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CourseSection");
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Faculty");
+
+                    b.Navigation("Laboratory");
+
+                    b.Navigation("MakeUpClass");
+
+                    b.Navigation("ReleasedSection");
                 });
 
             modelBuilder.Entity("LabTrack.Api.Models.MakeUpClass", b =>

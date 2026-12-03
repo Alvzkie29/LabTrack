@@ -22,6 +22,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SectionSchedule> SectionSchedules => Set<SectionSchedule>();
     public DbSet<SessionStatus> SessionStatuses => Set<SessionStatus>();
     public DbSet<MakeUpClass> MakeUpClasses => Set<MakeUpClass>();
+    public DbSet<LabReassignment> LabReassignments => Set<LabReassignment>();
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     protected override void OnModelCreating(ModelBuilder builder)
@@ -243,6 +244,47 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(m => m.CreatedByUser)
             .WithMany()
             .HasForeignKey(m => m.CreatedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // ---- Lab reassignments ----
+        // Removed with the class using the lab; the other links block deletion, so a released
+        // class, a lab or a user with reassignments on record keeps its history.
+        builder.Entity<LabReassignment>().HasKey(r => r.ReassignmentId);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.Laboratory)
+            .WithMany()
+            .HasForeignKey(r => r.LabId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.CourseSection)
+            .WithMany()
+            .HasForeignKey(r => r.SectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.ReleasedSection)
+            .WithMany()
+            .HasForeignKey(r => r.ReleasedSectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.MakeUpClass)
+            .WithMany()
+            .HasForeignKey(r => r.MakeUpId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.Faculty)
+            .WithMany()
+            .HasForeignKey(r => r.FacultyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<LabReassignment>()
+            .HasOne(r => r.CreatedByUser)
+            .WithMany()
+            .HasForeignKey(r => r.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

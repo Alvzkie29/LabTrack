@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarPlus, CircleAlert, Eye, FileText, Search, Trash2, X } from "lucide-react";
+import { CalendarPlus, CircleAlert, Eye, FileText, Paperclip, Search, Trash2, X } from "lucide-react";
 import { useRole } from "@/contexts/RoleContext";
 import { getCourseSections, type CourseSectionSummary } from "@/api/courseSections";
 import { getLaboratories, type LaboratorySummary } from "@/api/laboratories";
 import {
-  createMakeUpClass, deleteMakeUpClass, getMakeUpClasses, openMakeUpAttachment, type MakeUpClass,
+  createMakeUpClass, deleteMakeUpClass, getMakeUpClasses, openMakeUpAttachment, uploadMakeUpAttachment, type MakeUpClass,
 } from "@/api/makeUpClasses";
 import { ApiError } from "@/api/client";
 import { snackbar } from "@/utils/snackbar";
 import { MakeUpForm, type MakeUpPayload } from "./makeup/MakeUpForm";
 import { MakeUpDetails } from "./makeup/MakeUpDetails";
 import { SessionBadge } from "./makeup/SessionBadge";
-import { dateLabel, durationText, parseLocalDate, timeLabel } from "./makeup/timeSlots";
+import { ACCEPT, dateLabel, durationText, fileError, parseLocalDate, timeLabel } from "./makeup/timeSlots";
 import "./makeup-classes.css";
 
 type SessionFilter = "all" | "none" | "progress" | "confirmed";
@@ -115,6 +115,25 @@ export function MakeUpClassesPage() {
       await load();
     } catch (e) {
       snackbar.error(e instanceof ApiError ? e.message : "Could not remove it.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  // A make-up recorded on the spot as a lab reassignment gets its approved request here later.
+  const attach = async (m: MakeUpClass, file: File | null | undefined) => {
+    if (!file || busyRef.current) return;
+    const problem = fileError(file);
+    if (problem) { snackbar.error(problem); return; }
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await uploadMakeUpAttachment(m.makeUpId, file);
+      snackbar.success(`Approved request attached to the make-up class for ${m.sectionCode}.`);
+      await load();
+    } catch (e) {
+      snackbar.error(e instanceof ApiError ? e.message : "Could not attach the file.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -226,9 +245,16 @@ export function MakeUpClassesPage() {
                       <td><span className="mk-lab">{m.roomCode}</span></td>
                       <td className="mk-reason">{m.reason ? <span title={m.reason}>{m.reason}</span> : <span className="mk-muted">—</span>}</td>
                       <td>
-                        <button type="button" className="mk-attach" onClick={() => openAttachment(m)} disabled={opening} title={m.attachmentName}>
-                          <FileText size={13} /> <span>{m.attachmentName}</span>
-                        </button>
+                        {m.attachmentName ? (
+                          <button type="button" className="mk-attach" onClick={() => openAttachment(m)} disabled={opening} title={m.attachmentName}>
+                            <FileText size={13} /> <span>{m.attachmentName}</span>
+                          </button>
+                        ) : (
+                          <label className="mk-attach is-missing" title="Recorded on the spot as a lab reassignment. Attach the approved request.">
+                            <Paperclip size={13} /> <span>Attach request</span>
+                            <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { attach(m, e.target.files?.[0]); e.target.value = ""; }} />
+                          </label>
+                        )}
                         <small>by {m.createdBy}</small>
                       </td>
                       <td><SessionBadge session={m.session} /></td>
@@ -236,7 +262,7 @@ export function MakeUpClassesPage() {
                         <button type="button" className="mk-icon-btn" aria-label={`View make-up class ${m.sectionCode} on ${dateLabel(m.date)}`} onClick={() => setSelectedId(m.makeUpId)}>
                           <Eye size={15} />
                         </button>
-                        {!m.session && (
+                        {!m.session && !m.fromReassignment && (
                           <button type="button" className="mk-icon-btn is-danger" title="Remove" aria-label={`Remove make-up class ${m.sectionCode} on ${dateLabel(m.date)}`} disabled={busy} onClick={() => remove(m)}>
                             <Trash2 size={15} />
                           </button>
@@ -275,6 +301,7 @@ export function MakeUpClassesPage() {
           busy={busy}
           opening={opening}
           onOpenAttachment={() => openAttachment(selected)}
+          onAttach={(f) => attach(selected, f)}
           onRemove={() => remove(selected)}
           onClose={() => setSelectedId(null)}
         />

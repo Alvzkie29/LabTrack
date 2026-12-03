@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, CircleAlert, Eye, EyeOff, Loader2, Lock, Plus, Power, RefreshCw, Search, ShieldCheck,
+  AlertTriangle, CircleAlert, Eye, EyeOff, KeyRound, Loader2, Lock, Plus, Power, RefreshCw, Search, ShieldCheck,
   UserPlus, UserRoundX, Users, X,
 } from "lucide-react";
 import { useRole, ROLES, type Role } from "@/contexts/RoleContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { getUsers, updateUserStatus, adminCreateUser, type UserListItem } from "@/api/users";
+import { getUsers, updateUserStatus, adminCreateUser, resetUserPin, type UserListItem } from "@/api/users";
 import { ApiError } from "@/api/client";
 import { snackbar } from "@/utils/snackbar";
 import "./users.css";
@@ -53,6 +53,7 @@ export function UsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [confirm, setConfirm] = useState<UserListItem | null>(null);
+  const [pinTarget, setPinTarget] = useState<UserListItem | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
@@ -218,6 +219,11 @@ export function UsersPage() {
                         </span>
                       </td>
                       <td className="ua-actions">
+                        {u.role === "Faculty" && u.isActive && (
+                          <button type="button" className="ua-btn is-sm is-quiet" disabled={!!busyId} onClick={() => setPinTarget(u)}>
+                            <KeyRound size={13} /> Reset PIN
+                          </button>
+                        )}
                         {self ? (
                           <span className="ua-self-note" title="You can't disable the account you're signed in with"><Lock size={12} /> Signed in</span>
                         ) : u.isActive ? (
@@ -257,6 +263,14 @@ export function UsersPage() {
           <p><b>{confirm.fullName}</b> ({roleLabel(confirm.role)}, {confirm.schoolId}) won't be able to sign in until the account is re-enabled.</p>
           <p>Nothing is deleted: their attendance, session confirmations and audit history stay on record.</p>
         </Dialog>
+      )}
+
+      {pinTarget && (
+        <ResetPinDialog
+          user={pinTarget}
+          onClose={() => setPinTarget(null)}
+          onDone={(name) => { setPinTarget(null); snackbar.success(`New PIN set for ${name}. Tell them the PIN; they can change it at the Faculty PIN screen.`); }}
+        />
       )}
 
       {showCreateForm && (
@@ -322,6 +336,48 @@ function Dialog({ title, icon, confirmLabel, busy, error, onConfirm, onCancel, c
           <button type="button" data-cancel className="ua-btn" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="ua-btn is-danger" onClick={onConfirm} disabled={busy}>
             {busy && <Loader2 size={14} className="ua-spin" />} {busy ? "Working…" : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Reset a faculty PIN ── */
+function ResetPinDialog({ user, onClose, onDone }: { user: UserListItem; onClose: () => void; onDone: (name: string) => void }) {
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const panel = useModal(() => !busy && onClose(), "input");
+  const valid = /^\d{4,6}$/.test(pin);
+
+  const save = async () => {
+    if (!valid || busy) return;
+    setBusy(true); setError(null);
+    try {
+      await resetUserPin(user.id, pin);
+      onDone(user.fullName);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to reset the PIN.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="ua-modal-root">
+      <div className="ua-backdrop" onClick={() => !busy && onClose()} aria-hidden="true" />
+      <div ref={panel} className="ua-modal" role="dialog" aria-modal="true" aria-labelledby="ua-pin-title">
+        <span className="ua-modal-icon"><KeyRound size={18} /></span>
+        <h2 id="ua-pin-title">Reset PIN</h2>
+        <div className="ua-modal-body">
+          <p>Set a new confirmation PIN for <b>{user.fullName}</b> ({user.schoolId}). It replaces the old PIN and clears any lockout from wrong attempts.</p>
+          <Field label="New PIN (4 to 6 digits)" type="password" value={pin} onChange={(v) => setPin(v.replace(/\D/g, "").slice(0, 6))} mono inputMode="numeric" autoComplete="off" />
+        </div>
+        {error && <p className="ua-alert is-error ua-inline" role="alert"><CircleAlert size={14} /> <span>{error}</span></p>}
+        <div className="ua-modal-actions">
+          <button type="button" className="ua-btn" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className="ua-btn is-primary" onClick={save} disabled={busy || !valid}>
+            {busy && <Loader2 size={14} className="ua-spin" />} {busy ? "Saving…" : "Set PIN"}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 ﻿using LabTrack.Api.Data;
 using LabTrack.Api.Models;
+using LabTrack.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +11,11 @@ namespace LabTrack.Api.Controllers;
 public class UpdateUserStatusDto
 {
     public bool IsActive { get; set; }
+}
+
+public class ResetPinDto
+{
+    public string Pin { get; set; } = string.Empty;
 }
 
 [ApiController]
@@ -103,5 +109,32 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
 
         return Ok(new { user.Id, user.IsActive });
+    }
+
+    /// <summary>
+    /// Sets a new PIN for a faculty member who forgot theirs, and clears any PIN lockout. The admin
+    /// tells the faculty member the new PIN; they can change it themselves at the Faculty PIN station.
+    /// </summary>
+    [HttpPost("{id}/pin")]
+    public async Task<IActionResult> ResetPin(string id, ResetPinDto dto, [FromServices] FacultyPins pins, [FromServices] UserManager<ApplicationUser> users)
+    {
+        var user = await users.FindByIdAsync(id);
+        if (user is null) return NotFound();
+        if (!await users.IsInRoleAsync(user, "Faculty")) return BadRequest("Only faculty accounts have a PIN.");
+        if (!FacultyPins.IsValidPin(dto.Pin)) return BadRequest("The PIN must be 4 to 6 digits.");
+
+        await pins.SetPinAsync(user, dto.Pin);
+        var actingUserId = User.FindFirst("sub")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = actingUserId,
+            Action = "FacultyPinReset",
+            EntityType = nameof(ApplicationUser),
+            EntityId = user.Id,
+            Details = $"Target={user.SchoolId}",
+            IpAddress = this.CallerIp(),
+        });
+        await _db.SaveChangesAsync();
+        return NoContent();
     }
 }

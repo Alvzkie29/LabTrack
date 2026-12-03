@@ -88,10 +88,14 @@ public class AttendanceSessionsController : ControllerBase
             .OrderBy(m => m.StartTime)
             .Select(m => new { m.StartTime, m.EndTime, Lab = m.Laboratory.RoomCode })
             .ToListAsync();
-        // A make-up class that day counts as a meeting too.
+        // A make-up class that day counts as a meeting too, and a room change shows where it was held.
         meetings.AddRange(await _db.MakeUpClasses
             .Where(m => m.SectionId == sectionId && m.Date == day)
             .Select(m => new { m.StartTime, m.EndTime, Lab = m.Laboratory.RoomCode })
+            .ToListAsync());
+        meetings.AddRange(await _db.LabReassignments
+            .Where(r => r.SectionId == sectionId && r.Date == day && r.Kind == ReassignmentKind.RoomChange)
+            .Select(r => new { r.StartTime, r.EndTime, Lab = r.Laboratory.RoomCode + " (room change)" })
             .ToListAsync());
 
         var logins = await _db.AttendanceSessions
@@ -306,6 +310,12 @@ public class AttendanceSessionsController : ControllerBase
             .Where(m => m.SectionId == dto.SectionId && m.Date == dto.Date)
             .Select(m => new { m.LabId, m.StartTime })
             .ToListAsync());
+        if (await LabBookings.IsReleasedAsync(_db, dto.SectionId, dto.Date))
+            return BadRequest(LabBookings.ReleasedMessage);
+        // A class that moved its regular meeting to another lab that day meets there instead.
+        var roomChange = await LabBookings.RoomChangeAsync(_db, dto.SectionId, dto.Date);
+        if (roomChange is not null && meetings.Count > 0)
+            meetings.Insert(0, new { roomChange.LabId, roomChange.StartTime });
         if (meetings.Count == 0) return BadRequest("This class has no lab meeting or make-up class on that date.");
 
         var workstation = await _db.Workstations.FirstOrDefaultAsync(w => w.WorkstationId == dto.WorkstationId);

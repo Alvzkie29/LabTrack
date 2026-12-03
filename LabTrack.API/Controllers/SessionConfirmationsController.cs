@@ -37,7 +37,6 @@ public class SessionConfirmationsController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
-    private readonly PasswordHasher<ApplicationUser> _hasher = new();
 
     public SessionConfirmationsController(ApplicationDbContext db, UserManager<ApplicationUser> userManager)
     {
@@ -107,82 +106,13 @@ public class SessionConfirmationsController : ControllerBase
     /// </summary>
     [HttpPost("faculty-confirm")]
     [Authorize(Roles = "LabAssistant,Custodian,Administrator")]
-    public async Task<IActionResult> FacultyConfirm(FacultyConfirmDto dto)
+    public async Task<IActionResult> FacultyConfirm(FacultyConfirmDto dto, [FromServices] FacultyPins pins)
     {
-        var section = await _db.CourseSections
-            .Include(c => c.AcademicYear)
-            .FirstOrDefaultAsync(c => c.SectionId == dto.SectionId);
-        if (section is null) return BadRequest("SectionId does not exist.");
-
-        var faculty = await _userManager.FindByIdAsync(dto.FacultyId);
-        if (faculty is null
-            || !faculty.IsActive
-            || !await _userManager.IsInRoleAsync(faculty, "Faculty")
-            || string.IsNullOrEmpty(faculty.PinHash))
-        {
-            return Unauthorized("Invalid faculty or PIN.");
-        }
-
-        if (await _userManager.IsLockedOutAsync(faculty))
-        {
-            var remaining = (faculty.LockoutEnd ?? DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow;
-            var minutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
-            return StatusCode(StatusCodes.Status423Locked,
-                $"Too many wrong PIN attempts. Try again in about {minutes} minute(s).");
-        }
-
-        if (_hasher.VerifyHashedPassword(faculty, faculty.PinHash, dto.Pin) == PasswordVerificationResult.Failed)
-        {
-            await _userManager.AccessFailedAsync(faculty); // counts the failure and locks at the limit
-            return Unauthorized("Invalid faculty or PIN.");
-        }
-
-        await _userManager.ResetAccessFailedCountAsync(faculty); // correct PIN clears the counter
-
-        var date = dto.SessionDate.Date;
-        var exists = await _db.SessionConfirmations.AnyAsync(sc =>
-            sc.SectionId == dto.SectionId && sc.SessionDate == date && sc.SessionType == SessionType.Physical);
-        if (exists) return BadRequest("This session already has a confirmation.");
-
-        // Hours come from the lab meeting(s) this class has on that weekday, when the class runs in
-        // that term, plus a make-up class set for that date.
-        var weekday = date.DayOfWeek.ToString();
-        var day = DateOnly.FromDateTime(date);
-        var meetings = section.RunsOn(day)
-            ? await _db.SectionSchedules.Where(m => m.SectionId == dto.SectionId && m.DayOfWeek == weekday).ToListAsync()
-            : new List<SectionSchedule>();
-        var makeUp = await _db.MakeUpClasses.FirstOrDefaultAsync(m => m.SectionId == dto.SectionId && m.Date == day);
-        if (meetings.Count == 0 && makeUp is null)
-            return BadRequest(section.RunsOn(day)
-                ? "This class has no lab meeting or make-up class on that date."
-                : $"This class runs in the {Semesters.TermPartName(section.TermPart)} only, and has no make-up class on that date.");
-        var hours = (decimal)meetings.Sum(m => (m.EndTime - m.StartTime).TotalHours) + (makeUp?.Hours ?? 0m);
-
         var staffId = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var outcome = await pins.ConfirmAsync(dto.SectionId, dto.SessionDate, dto.FacultyId, dto.Pin, staffId ?? "", this.CallerIp());
+        if (!outcome.Ok) return StatusCode(outcome.Status, outcome.Error);
 
-        var confirmation = new SessionConfirmation
-        {
-            SectionId = dto.SectionId,
-            SessionType = SessionType.Physical,
-            SessionDate = date,
-            FacultyConfirmedBy = faculty.Id,
-            FacultyConfirmedAt = DateTime.UtcNow,
-            HoursCredited = hours
-        };
-        _db.SessionConfirmations.Add(confirmation);
-        await _db.SaveChangesAsync(); // generates ConfirmationId
-
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = faculty.Id,
-            Action = "SessionFacultyConfirmed",
-            EntityType = nameof(SessionConfirmation),
-            EntityId = confirmation.ConfirmationId.ToString(),
-            Details = $"SectionId={dto.SectionId}, SessionDate={date:yyyy-MM-dd}, RecordedBy={staffId}",
-            IpAddress = this.CallerIp()
-        });
-        await _db.SaveChangesAsync();
-
+        var confirmation = outcome.Confirmation!;
         return Ok(new { confirmation.ConfirmationId, confirmation.SessionDate, confirmation.HoursCredited });
     }
 

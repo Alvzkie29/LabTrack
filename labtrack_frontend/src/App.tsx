@@ -8,6 +8,8 @@ import { RoleProvider } from "@/contexts/RoleContext";
 import { RequireAuth } from "@/components/RequireAuth";
 
 import { StaffLoginPage } from "@/pages/auth/StaffLogin";
+import { PinStationPage } from "@/pages/station/PinStation";
+import { StationRedirect } from "@/components/StationRedirect";
 
 import { AppLayout } from "@/pages/client/AppLayout";
 import { DashboardPage } from "@/pages/client/Dashboard";
@@ -23,9 +25,11 @@ import { ConfirmSessionsPage } from "@/pages/client/ConfirmSession";
 import { AttendanceReportsPage } from "@/pages/client/AttendanceReport";
 import { ClassStatusPage } from "@/pages/client/ClassStatus";
 import { WeeklyReportPage } from "@/pages/client/WeeklyReport";
+import { OfficialFormsPage } from "@/pages/client/OfficialForms";
 import { AcademicYearsPage } from "@/pages/client/AcademicYears";
 import { LaboratoriesPage } from "@/pages/client/Laboratories";
 import { MakeUpClassesPage } from "@/pages/client/MakeUpClasses";
+import { LabReassignmentsPage } from "@/pages/client/LabReassignments";
 import { EmailRemindersPage } from "@/pages/client/EmailReminders";
 import { UsersPage } from "@/pages/client/Users";
 import { SettingsPage } from "@/pages/client/Settings";
@@ -43,7 +47,9 @@ function App() {
           <BrowserRouter>
             <Routes>
               {/* Public / auth pages */}
-              <Route path="/" element={<StaffLoginPage />} />
+              <Route path="/" element={<StationRedirect><StaffLoginPage /></StationRedirect>} />
+              {/* Faculty PIN mode on the Master PC: outside the staff shell and its login check */}
+              <Route path="/pin-station" element={<PinStationPage />} />
 
               {/* Staff app shell (sidebar + topbar) — requires a real logged-in session */}
               <Route
@@ -66,9 +72,11 @@ function App() {
                 <Route path="/attendance-report" element={<AttendanceReportsPage />} />
                 <Route path="/class-status" element={<ClassStatusPage />} />
                 <Route path="/weekly-report" element={<WeeklyReportPage />} />
+                <Route path="/official-forms" element={<OfficialFormsPage />} />
                 <Route path="/academic-years" element={<AcademicYearsPage />} />
                 <Route path="/laboratories" element={<LaboratoriesPage />} />
                 <Route path="/make-up-classes" element={<MakeUpClassesPage />} />
+                <Route path="/lab-reassignments" element={<LabReassignmentsPage />} />
                 <Route path="/email-reminders" element={<EmailRemindersPage />} />
                 <Route path="/users" element={<UsersPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

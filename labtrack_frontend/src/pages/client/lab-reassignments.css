@@ -1,0 +1,160 @@
+/* Lab Reassignments: builds on makeup-classes.css (mk-*). */
+
+.lr-board {
+  margin-top: 12px;
+  border: 1px solid var(--mk-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fcfaf8;
+}
+.lr-board-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--mk-muted);
+}
+.lr-board-head b {
+  color: var(--mk-ink);
+}
+.lr-board-head .mk-link {
+  margin-left: auto;
+}
+.lr-board ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.lr-board li {
+  display: grid;
+  grid-template-columns: 130px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--mk-line);
+  border-radius: 8px;
+  background: #fff;
+}
+.lr-board li.is-picked {
+  border-color: var(--mk-maroon);
+  box-shadow: 0 0 0 1px var(--mk-maroon) inset;
+}
+.lr-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.lr-who small {
+  display: block;
+  color: var(--mk-muted);
+  font-size: 11px;
+}
+.lr-msg {
+  grid-column: 1 / -1;
+  color: var(--mk-muted);
+  font-size: 11px;
+}
+
+.lr-kinds {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 720px) {
+  .lr-kinds {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.lr-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--mk-line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.lr-kind:hover:not(:disabled) {
+  border-color: #c9b9ad;
+}
+.lr-kind.is-on {
+  border-color: var(--mk-maroon);
+  box-shadow: 0 0 0 1px var(--mk-maroon) inset;
+}
+.lr-kind > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mk-maroon);
+}
+.lr-kind b {
+  display: block;
+  font-size: 13px;
+}
+.lr-kind small {
+  display: block;
+  margin-top: 3px;
+  color: var(--mk-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.lr-release {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d9a8;
+  border-radius: 10px;
+  background: #fdf8ec;
+  cursor: pointer;
+}
+.lr-release.is-on {
+  border-color: var(--mk-maroon);
+}
+.lr-release input {
+  margin-top: 3px;
+}
+.lr-release small {
+  display: block;
+  margin-top: 3px;
+  color: var(--mk-muted);
+  font-size: 11.5px;
+}
+
+.lr-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: #f2eeea;
+  color: #5c4a52;
+}
+.lr-kind-badge.is-RoomChange {
+  background: #e8f0fb;
+  color: #244f86;
+}
+.lr-kind-badge.is-MakeUp {
+  background: #fdf4dc;
+  color: #7a5513;
+}
+.lr-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #a4452c;
+  text-decoration: underline;
+}
+.mk-table td > small,
+.mk-reason small {
+  display: block;
+}

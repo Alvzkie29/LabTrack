@@ -1,7 +1,7 @@
-import { CalendarDays, Clock, ExternalLink, FileText, FlaskConical, Info, Loader2, Trash2, UserRound } from "lucide-react";
+import { CalendarDays, Clock, ExternalLink, FileText, FlaskConical, Info, Loader2, Paperclip, Trash2, UserRound } from "lucide-react";
 import type { MakeUpClass } from "@/api/makeUpClasses";
 import { Drawer } from "./Drawer";
-import { durationText, longDateLabel, timeLabel } from "./timeSlots";
+import { ACCEPT, durationText, longDateLabel, timeLabel } from "./timeSlots";
 import { SessionBadge } from "./SessionBadge";
 
 export function MakeUpDetails({
@@ -9,6 +9,7 @@ export function MakeUpDetails({
   busy,
   opening,
   onOpenAttachment,
+  onAttach,
   onRemove,
   onClose,
 }: {
@@ -16,6 +17,7 @@ export function MakeUpDetails({
   busy: boolean;
   opening: boolean;
   onOpenAttachment: () => void;
+  onAttach: (file: File | undefined) => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
@@ -28,7 +30,11 @@ export function MakeUpDetails({
       onClose={onClose}
       locked={busy}
       footer={
-        !item.session ? (
+        item.fromReassignment ? (
+          <div className="mk-form-actions">
+            <span className="mk-missing">Recorded on the spot as a lab reassignment. Remove it from Lab Reassignments.</span>
+          </div>
+        ) : !item.session ? (
           <div className="mk-form-actions">
             <span className="mk-missing">Can be removed until its session is confirmed.</span>
             <button type="button" className="mk-btn is-danger" onClick={onRemove} disabled={busy}>
@@ -65,16 +71,25 @@ export function MakeUpDetails({
 
       <section className="mk-step">
         <h3 className="mk-h3-plain">Approved request</h3>
-        <div className="mk-file">
-          <FileText size={18} />
-          <div>
-            <strong title={item.attachmentName}>{item.attachmentName}</strong>
-            <small>Added by {item.createdBy}</small>
+        {item.attachmentName ? (
+          <div className="mk-file">
+            <FileText size={18} />
+            <div>
+              <strong title={item.attachmentName}>{item.attachmentName}</strong>
+              <small>Added by {item.createdBy}</small>
+            </div>
+            <button type="button" className="mk-link" onClick={onOpenAttachment} disabled={opening}>
+              {opening ? <Loader2 size={12} className="mk-spin" /> : <ExternalLink size={12} />} Open
+            </button>
           </div>
-          <button type="button" className="mk-link" onClick={onOpenAttachment} disabled={opening}>
-            {opening ? <Loader2 size={12} className="mk-spin" /> : <ExternalLink size={12} />} Open
-          </button>
-        </div>
+        ) : (
+          <label className="mk-drop">
+            <Paperclip size={20} />
+            <span><b>Not attached yet.</b> Choose the approved request</span>
+            <small>PDF, JPG or PNG · up to 5 MB</small>
+            <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => { onAttach(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+        )}
       </section>
 
       <p className="mk-note"><Info size={12} /> On this date the make-up works like a regular lab meeting: students log in on the PC Agent, the faculty confirms with their PIN, and the hours count once the session is finally confirmed.</p>

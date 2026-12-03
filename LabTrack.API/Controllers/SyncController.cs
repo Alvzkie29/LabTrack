@@ -156,6 +156,21 @@ public class SyncController : ControllerBase
             .Where(m => m.LabId == labId && m.Date == today && m.CourseSection.AcademicYear.IsActive)
             .ToListAsync();
 
+        // Lab reassignments today: a class released here or moved away is not offered here today, and
+        // a class that moved its regular meeting here is offered like a make-up.
+        var reassignments = await _db.LabReassignments
+            .Include(r => r.CourseSection!).ThenInclude(c => c.Subject)
+            .Where(r => r.LabId == labId && r.Date == today)
+            .ToListAsync();
+        var released = await LabBookings.VacatedSectionIdsAsync(_db, labId, today);
+        var todayName = today.DayOfWeek.ToString();
+        var extras = makeUps
+            .Select(m => (m.SectionId, m.CourseSection, m.StartTime, m.EndTime))
+            .Concat(reassignments
+                .Where(r => r.Kind == ReassignmentKind.RoomChange && r.CourseSection is not null)
+                .Select(r => (SectionId: r.SectionId!.Value, CourseSection: r.CourseSection!, r.StartTime, r.EndTime)))
+            .ToList();
+
         var sections = classes
             .Where(c => c.RunsOn(today))
             .Select(c => new
@@ -166,13 +181,13 @@ public class SyncController : ControllerBase
                 SubjectTitle = c.Subject.Title,
                 c.FacultyId,
                 Meetings = c.Schedules
-                    .Where(m => m.LabId == labId)
+                    .Where(m => m.LabId == labId && !(released.Contains(c.SectionId) && m.DayOfWeek == todayName))
                     .Select(m => new { m.DayOfWeek, m.StartTime, m.EndTime })
-                    .Concat(makeUps.Where(m => m.SectionId == c.SectionId)
-                        .Select(m => new { DayOfWeek = today.DayOfWeek.ToString(), m.StartTime, m.EndTime }))
+                    .Concat(extras.Where(m => m.SectionId == c.SectionId)
+                        .Select(m => new { DayOfWeek = todayName, m.StartTime, m.EndTime }))
                     .ToList()
             })
-            .Concat(makeUps
+            .Concat(extras
                 .Where(m => !classes.Any(c => c.SectionId == m.SectionId && c.RunsOn(today)))
                 .GroupBy(m => m.SectionId)
                 .Select(g => new
@@ -182,7 +197,7 @@ public class SyncController : ControllerBase
                     SubjectCode = g.First().CourseSection.Subject.Code,
                     SubjectTitle = g.First().CourseSection.Subject.Title,
                     g.First().CourseSection.FacultyId,
-                    Meetings = g.Select(m => new { DayOfWeek = today.DayOfWeek.ToString(), m.StartTime, m.EndTime }).ToList()
+                    Meetings = g.Select(m => new { DayOfWeek = todayName, m.StartTime, m.EndTime }).ToList()
                 }))
             .ToList();
 
@@ -338,8 +353,17 @@ public class SyncController : ControllerBase
                 continue;
             }
 
+            if (await LabBookings.IsReleasedAsync(_db, r.SectionId, r.SessionDate))
+            {
+                Add("rejected", LabBookings.ReleasedMessage);
+                continue;
+            }
+
             var (meetings, makeUp) = await PhysicalSessionSchedule.ReadAsync(_db, section, r.SessionDate);
-            meetings = meetings.Where(m => m.LabId == labId).ToList();
+            // A class that moved its regular meeting to this lab that day keeps that meeting's hours.
+            var roomChange = await LabBookings.RoomChangeAsync(_db, r.SectionId, r.SessionDate);
+            if (roomChange is null || roomChange.LabId != labId)
+                meetings = meetings.Where(m => m.LabId == labId).ToList();
             if (makeUp is not null && makeUp.LabId != labId) makeUp = null;
             if (meetings.Count == 0 && makeUp is null)
             {

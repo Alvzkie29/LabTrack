@@ -29,3 +29,28 @@ export function uploadWeeklyTemplate(file: File) {
 export function resetWeeklyTemplate() {
   return apiRequest<void>("/api/reporttemplates/weekly", { method: "DELETE" });
 }
+
+// ------------------------------------------------------------------ the Academic Affairs forms
+
+export type FormTemplateKind = "faculty-utilization" | "attendance-logsheet";
+
+/** The uploaded template for a form, or null when none is uploaded (the built-in default is used). */
+export async function getUploadedFormTemplate(kind: FormTemplateKind): Promise<ArrayBuffer | null> {
+  const token = getToken();
+  const res = await fetch(`${API_BASE_URL}/api/reporttemplates/${kind}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.ok) return res.arrayBuffer();
+  if (res.status === 404) return null;
+  throw new ApiError(res.status, "Could not load the report template.");
+}
+
+export function uploadFormTemplate(kind: FormTemplateKind, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return apiRequest<{ message: string }>(`/api/reporttemplates/${kind}`, { method: "PUT", body: form, keepSessionOn401: true });
+}
+
+export function resetFormTemplate(kind: FormTemplateKind) {
+  return apiRequest<void>(`/api/reporttemplates/${kind}`, { method: "DELETE" });
+}

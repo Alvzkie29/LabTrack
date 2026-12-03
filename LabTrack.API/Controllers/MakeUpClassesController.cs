@@ -75,6 +75,7 @@ public class MakeUpClassesController : ControllerBase
                 m.EndTime,
                 m.Reason,
                 m.AttachmentName,
+                FromReassignment = _db.LabReassignments.Any(r => r.MakeUpId == m.MakeUpId),
                 CreatedBy = m.CreatedByUser.FullName,
                 m.CreatedAt,
             })
@@ -93,7 +94,7 @@ public class MakeUpClassesController : ControllerBase
         {
             m.MakeUpId, m.SectionId, m.SectionCode, m.SubjectCode, m.SubjectTitle, m.Faculty,
             m.LabId, m.Laboratory, m.RoomCode, m.Date, m.StartTime, m.EndTime, m.Reason,
-            m.AttachmentName, m.CreatedBy, m.CreatedAt,
+            m.AttachmentName, m.FromReassignment, m.CreatedBy, m.CreatedAt,
             Hours = (decimal)(m.EndTime - m.StartTime).TotalHours,
             Session = confirmed.TryGetValue((m.SectionId, m.Date), out var final)
                 ? (final ? "Confirmed" : "Awaiting final confirmation")
@@ -114,57 +115,17 @@ public class MakeUpClassesController : ControllerBase
         var lab = await _db.Laboratories.FindAsync(form.LabId);
         if (lab is null) return BadRequest(new { message = "Choose a laboratory." });
 
-        if (form.Date.DayOfWeek == DayOfWeek.Sunday)
-            return BadRequest(new { message = "Make-up classes can be held Monday to Saturday." });
-        var ay = section.AcademicYear;
-        if (form.Date < DateOnly.FromDateTime(ay.StartDate) || form.Date > DateOnly.FromDateTime(ay.EndDate))
-            return BadRequest(new { message = $"The date must be within the semester ({ay.StartDate:MMM d} to {ay.EndDate:MMM d, yyyy})." });
         if (form.EndTime <= form.StartTime)
             return BadRequest(new { message = "The end time must be later than the start time." });
 
-        // One session per class per day: a make-up can't share a day with the class's regular meeting,
-        // or one confirmation would credit both.
-        var regularDay = form.Date.DayOfWeek.ToString();
-        if (section.RunsOn(form.Date)
-            && await _db.SectionSchedules.AnyAsync(m => m.SectionId == section.SectionId && m.DayOfWeek == regularDay))
-            return Conflict(new { message = $"Class {section.SectionCode} already meets on {regularDay}s. Choose another day for the make-up class." });
-
-        if (await _db.MakeUpClasses.AnyAsync(m => m.SectionId == form.SectionId && m.Date == form.Date))
-            return Conflict(new { message = "This class already has a make-up class on that date." });
-
-        // The laboratory must be free: no regular class running in it then, and no other make-up.
-        var weekday = form.Date.DayOfWeek.ToString();
-        var regular = await _db.SectionSchedules
-            .Include(m => m.CourseSection).ThenInclude(c => c.AcademicYear)
-            .Where(m => m.LabId == form.LabId && m.DayOfWeek == weekday && m.CourseSection.AyId == section.AyId
-                        && m.StartTime < form.EndTime && form.StartTime < m.EndTime)
-            .ToListAsync();
-        var clash = regular.FirstOrDefault(m => m.CourseSection.RunsOn(form.Date));
-        if (clash is not null)
-            return Conflict(new { message = $"{lab.RoomCode} has class {clash.CourseSection.SectionCode} from {clash.StartTime:h:mm tt} to {clash.EndTime:h:mm tt} that day." });
-
-        var other = await _db.MakeUpClasses
-            .Where(m => m.LabId == form.LabId && m.Date == form.Date && m.StartTime < form.EndTime && form.StartTime < m.EndTime)
-            .Select(m => new { m.CourseSection.SectionCode, m.StartTime, m.EndTime })
-            .FirstOrDefaultAsync();
-        if (other is not null)
-            return Conflict(new { message = $"{lab.RoomCode} already has a make-up for class {other.SectionCode} from {other.StartTime:h:mm tt} to {other.EndTime:h:mm tt} that day." });
+        var problem = await LabBookings.MakeUpDateProblemAsync(_db, section, form.Date)
+                      ?? await LabBookings.LabClashAsync(_db, lab, section.AyId, form.Date, form.StartTime, form.EndTime);
+        if (problem is not null) return StatusCode(problem.Status, new { message = problem.Message });
 
         // The approved request.
-        var file = form.Attachment;
-        if (file is null || file.Length == 0) return BadRequest(new { message = "Attach the approved request (PDF, JPG or PNG)." });
-        if (file.Length > MaxBytes) return BadRequest(new { message = "The attachment is larger than 5 MB." });
-        var ext = Path.GetExtension(file.FileName);
-        if (!AllowedTypes.TryGetValue(ext, out var contentType))
-            return BadRequest(new { message = "The attachment must be a PDF, JPG or PNG file." });
-        if (!await LooksLikeAsync(file, ext))
-            return BadRequest(new { message = "The attachment's contents don't match its file type." });
-
-        Directory.CreateDirectory(_folder);
-        var stored = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
-        await using (var output = System.IO.File.Create(Path.Combine(_folder, stored)))
-        await using (var input = file.OpenReadStream())
-            await input.CopyToAsync(output);
+        var (stored, contentType, error) = await SaveAttachmentAsync(form.Attachment);
+        if (error is not null) return BadRequest(new { message = error });
+        var file = form.Attachment!;
 
         var userId = UserId();
         var makeUp = new MakeUpClass
@@ -176,8 +137,8 @@ public class MakeUpClassesController : ControllerBase
             EndTime = form.EndTime,
             Reason = string.IsNullOrWhiteSpace(form.Reason) ? null : form.Reason.Trim()[..Math.Min(300, form.Reason.Trim().Length)],
             AttachmentName = Path.GetFileName(file.FileName)[..Math.Min(200, Path.GetFileName(file.FileName).Length)],
-            AttachmentStoredName = stored,
-            AttachmentContentType = contentType,
+            AttachmentStoredName = stored!,
+            AttachmentContentType = contentType!,
             CreatedBy = userId!,
         };
         _db.MakeUpClasses.Add(makeUp);
@@ -187,7 +148,7 @@ public class MakeUpClassesController : ControllerBase
         }
         catch
         {
-            System.IO.File.Delete(Path.Combine(_folder, stored));
+            DeleteStoredFile(stored!);
             throw;
         }
 
@@ -202,6 +163,7 @@ public class MakeUpClassesController : ControllerBase
     {
         var m = await _db.MakeUpClasses.FindAsync(id);
         if (m is null) return NotFound();
+        if (m.AttachmentStoredName.Length == 0) return NotFound(new { message = "No approved request has been attached yet." });
         var path = Path.Combine(_folder, m.AttachmentStoredName);
         if (!System.IO.File.Exists(path)) return NotFound(new { message = "The attachment file is missing." });
         return PhysicalFile(path, m.AttachmentContentType, m.AttachmentName);
@@ -213,6 +175,8 @@ public class MakeUpClassesController : ControllerBase
     {
         var m = await _db.MakeUpClasses.Include(x => x.CourseSection).FirstOrDefaultAsync(x => x.MakeUpId == id);
         if (m is null) return NotFound();
+        if (await _db.LabReassignments.AnyAsync(r => r.MakeUpId == id))
+            return Conflict(new { message = "This make-up class was recorded as a lab reassignment. Remove it from Lab Reassignments instead." });
 
         var date = m.Date.ToDateTime(TimeOnly.MinValue);
         if (await _db.SessionConfirmations.AnyAsync(c => c.SectionId == m.SectionId && c.SessionDate == date && c.SessionType == SessionType.Physical))
@@ -220,12 +184,70 @@ public class MakeUpClassesController : ControllerBase
 
         _db.MakeUpClasses.Remove(m);
         await _db.SaveChangesAsync();
-        var path = Path.Combine(_folder, m.AttachmentStoredName);
-        if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        DeleteStoredFile(m.AttachmentStoredName);
 
         await AuditAsync("MakeUpClassDeleted", m,
             $"SectionId={m.SectionId} ({m.CourseSection.SectionCode}), Date={m.Date:yyyy-MM-dd}, {m.StartTime:HH:mm}-{m.EndTime:HH:mm}");
         return NoContent();
+    }
+
+    /// <summary>
+    /// Attaches (or replaces) the approved request. A make-up recorded on the spot as a lab
+    /// reassignment starts without one, and gets it here once the request is approved.
+    /// </summary>
+    [HttpPost("{id:int}/attachment")]
+    [RequestSizeLimit(MaxBytes + 256 * 1024)]
+    public async Task<IActionResult> UploadAttachment(int id, IFormFile? attachment)
+    {
+        var m = await _db.MakeUpClasses.FindAsync(id);
+        if (m is null) return NotFound();
+
+        var (stored, contentType, error) = await SaveAttachmentAsync(attachment);
+        if (error is not null) return BadRequest(new { message = error });
+
+        var previous = m.AttachmentStoredName;
+        m.AttachmentName = Path.GetFileName(attachment!.FileName)[..Math.Min(200, Path.GetFileName(attachment.FileName).Length)];
+        m.AttachmentStoredName = stored!;
+        m.AttachmentContentType = contentType!;
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch
+        {
+            DeleteStoredFile(stored!);
+            throw;
+        }
+        DeleteStoredFile(previous);
+
+        await AuditAsync("MakeUpClassAttachmentAdded", m, $"MakeUpId={m.MakeUpId}, File={m.AttachmentName}");
+        return Ok(new { m.MakeUpId, m.AttachmentName });
+    }
+
+    /// <summary>Checks and stores an approved request. Returns the stored name and content type, or an error for staff.</summary>
+    private async Task<(string? Stored, string? ContentType, string? Error)> SaveAttachmentAsync(IFormFile? file)
+    {
+        if (file is null || file.Length == 0) return (null, null, "Attach the approved request (PDF, JPG or PNG).");
+        if (file.Length > MaxBytes) return (null, null, "The attachment is larger than 5 MB.");
+        var ext = Path.GetExtension(file.FileName);
+        if (!AllowedTypes.TryGetValue(ext, out var contentType))
+            return (null, null, "The attachment must be a PDF, JPG or PNG file.");
+        if (!await LooksLikeAsync(file, ext))
+            return (null, null, "The attachment's contents don't match its file type.");
+
+        Directory.CreateDirectory(_folder);
+        var stored = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
+        await using (var output = System.IO.File.Create(Path.Combine(_folder, stored)))
+        await using (var input = file.OpenReadStream())
+            await input.CopyToAsync(output);
+        return (stored, contentType, null);
+    }
+
+    private void DeleteStoredFile(string stored)
+    {
+        if (string.IsNullOrEmpty(stored)) return;
+        var path = Path.Combine(_folder, stored);
+        if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
     }
 
     /// <summary>Checks the first bytes, so a renamed file of another kind is refused.</summary>

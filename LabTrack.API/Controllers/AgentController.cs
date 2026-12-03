@@ -137,8 +137,8 @@ public class AgentController : ControllerBase
         return Ok(new { attendance.AttendanceId, AlreadyRecorded = false, Section = ToOption(meeting, true, now) });
     }
 
-    /// <summary>A class session in this lab today: a regular lab meeting or a make-up class.</summary>
-    private sealed record Slot(int SectionId, CourseSection CourseSection, TimeOnly StartTime, TimeOnly EndTime, bool MakeUp);
+    /// <summary>A class session in this lab today: a regular lab meeting, a make-up class, or a class moved here today.</summary>
+    private sealed record Slot(int SectionId, CourseSection CourseSection, TimeOnly StartTime, TimeOnly EndTime, string? Tag);
 
     /// <summary>
     /// The sessions in this lab today, for classes of the active semester: the lab meetings of
@@ -164,10 +164,24 @@ public class AgentController : ControllerBase
                 && m.CourseSection.AcademicYear.StartDate.Date <= localDate && m.CourseSection.AcademicYear.EndDate.Date >= localDate)
             .ToListAsync();
 
+        // Lab reassignments today: a class whose slot here was released is no longer offered, and a
+        // class that moved its regular meeting here is.
+        var reassignments = await _db.LabReassignments
+            .Include(r => r.CourseSection!).ThenInclude(s => s.Subject)
+            .Include(r => r.CourseSection!).ThenInclude(s => s.AcademicYear)
+            .Where(r => r.LabId == labId && r.Date == date)
+            .ToListAsync();
+        var released = await LabBookings.VacatedSectionIdsAsync(_db, labId, date);
+        var roomChanges = reassignments
+            .Where(r => r.Kind == ReassignmentKind.RoomChange && r.CourseSection is { AcademicYear.IsActive: true })
+            .Select(r => new Slot(r.SectionId!.Value, r.CourseSection!, r.StartTime, r.EndTime, "room change"));
+
         return meetings
             .Where(m => m.CourseSection.RunsOn(date)) // a 1st-term class is not offered in the 2nd term, and the other way round
-            .Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, false))
-            .Concat(makeUps.Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, true)))
+            .Where(m => !released.Contains(m.SectionId))
+            .Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, null))
+            .Concat(makeUps.Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, "make-up class")))
+            .Concat(roomChanges)
             .OrderBy(m => m.StartTime)
             .ToList();
     }
@@ -192,7 +206,7 @@ public class AgentController : ControllerBase
             m.SectionId,
             m.CourseSection.SectionCode,
             SubjectCode = m.CourseSection.Subject.Code,
-            SubjectTitle = m.MakeUp ? $"{m.CourseSection.Subject.Title} (make-up class)" : m.CourseSection.Subject.Title,
+            SubjectTitle = m.Tag is null ? m.CourseSection.Subject.Title : $"{m.CourseSection.Subject.Title} ({m.Tag})",
             m.StartTime,
             m.EndTime,
             eligibility.IsEnrolled,

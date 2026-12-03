@@ -427,6 +427,9 @@
 .mk-attach:hover span {
   text-decoration: underline;
 }
+.mk-attach.is-missing {
+  color: #a4452c;
+}
 .mk-actions {
   white-space: nowrap;
   text-align: right;

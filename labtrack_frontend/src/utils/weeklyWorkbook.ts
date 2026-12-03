@@ -14,8 +14,8 @@
 import type ExcelJSNamespace from "exceljs";
 import type { Workbook, Worksheet, CellValue } from "exceljs";
 
-type ExcelJS = typeof ExcelJSNamespace;
-type Values = Record<string, string | number | Date | null>;
+export type ExcelJS = typeof ExcelJSNamespace;
+export type Values = Record<string, string | number | Date | null>;
 
 export interface WeeklyReportLine {
   faculty: string;
@@ -65,7 +65,7 @@ const SHIFTS: DailyLine["shift"][] = ["Morning", "Afternoon", "Evening"];
 // ---------------------------------------------------------------- small helpers
 
 /** A calendar date for Excel. Built in UTC so the day never shifts with the PC's time zone. */
-const excelDate = (iso: string) => {
+export const excelDate = (iso: string) => {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 };
@@ -73,10 +73,10 @@ const excelDate = (iso: string) => {
 const clone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** Sheet names: at most 31 characters, none of : \ / ? * [ ] */
-const sheetName = (s: string) => s.replace(/[:\\/?*[\]]/g, "-").slice(0, 31);
+export const sheetName = (s: string) => s.replace(/[:\\/?*[\]]/g, "-").slice(0, 31);
 
 /** Replaces {{Key}} placeholders. A cell that is exactly one placeholder takes the value's own type (number, date). */
-function fill(value: CellValue, vals: Values): CellValue {
+export function fill(value: CellValue, vals: Values): CellValue {
   const sub = (text: string) => text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => {
     const v = vals[k];
     return v === null || v === undefined ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
@@ -92,11 +92,11 @@ function fill(value: CellValue, vals: Values): CellValue {
   return value;
 }
 
-interface Box { top: number; left: number; bottom: number; right: number }
+export interface Box { top: number; left: number; bottom: number; right: number }
 
 const colNumber = (letters: string) => letters.split("").reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
-function merges(ws: Worksheet): Box[] {
+export function merges(ws: Worksheet): Box[] {
   const list: string[] = (ws.model as unknown as { merges?: string[] }).merges ?? [];
   return list.map((m) => {
     const [a, b] = m.split(":");
@@ -106,12 +106,12 @@ function merges(ws: Worksheet): Box[] {
   });
 }
 
-function merge(ws: Worksheet, top: number, left: number, bottom: number, right: number) {
+export function merge(ws: Worksheet, top: number, left: number, bottom: number, right: number) {
   if (bottom > top || right > left) ws.mergeCells(top, left, bottom, right);
 }
 
 /** Rows that hold a given placeholder anywhere in them. */
-function rowsWith(ws: Worksheet, placeholder: string): number[] {
+export function rowsWith(ws: Worksheet, placeholder: string): number[] {
   const found: number[] = [];
   ws.eachRow({ includeEmpty: false }, (row, r) => {
     row.eachCell({ includeEmpty: false }, (cell) => {
@@ -124,7 +124,7 @@ function rowsWith(ws: Worksheet, placeholder: string): number[] {
 }
 
 /** The last row holding a value (formatting alone does not count). */
-function lastUsedRow(ws: Worksheet): number {
+export function lastUsedRow(ws: Worksheet): number {
   let last = 0;
   ws.eachRow({ includeEmpty: false }, (row, r) => {
     let has = false;
@@ -134,7 +134,7 @@ function lastUsedRow(ws: Worksheet): number {
   return last;
 }
 
-function lastUsedCol(ws: Worksheet): number {
+export function lastUsedCol(ws: Worksheet): number {
   let last = 0;
   ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (c) => { last = Math.max(last, Number(c.col)); }));
   for (const m of merges(ws)) last = Math.max(last, m.right);
@@ -142,7 +142,7 @@ function lastUsedCol(ws: Worksheet): number {
 }
 
 /** Copies one template row to the output: height, every cell's style and dropdown, and the filled-in values. */
-function copyRow(src: Worksheet, srcRow: number, dst: Worksheet, dstRow: number, maxCol: number, vals: Values) {
+export function copyRow(src: Worksheet, srcRow: number, dst: Worksheet, dstRow: number, maxCol: number, vals: Values) {
   const s = src.getRow(srcRow);
   const d = dst.getRow(dstRow);
   if (s.height) d.height = s.height;
@@ -157,7 +157,7 @@ function copyRow(src: Worksheet, srcRow: number, dst: Worksheet, dstRow: number,
 }
 
 /** Copies the template sheet's column widths, view (frozen panes) and print settings. */
-function copySheetSettings(src: Worksheet, dst: Worksheet, maxCol: number) {
+export function copySheetSettings(src: Worksheet, dst: Worksheet, maxCol: number) {
   for (let c = 1; c <= maxCol; c++) {
     const col = src.getColumn(c);
     if (col.width) dst.getColumn(c).width = col.width;
@@ -169,7 +169,7 @@ function copySheetSettings(src: Worksheet, dst: Worksheet, maxCol: number) {
 }
 
 /** Copies the template sheet's pictures (the letterhead), moving any below `afterRow` down by `shift` rows. */
-function copyImages(tpl: Workbook, src: Worksheet, out: Workbook, dst: Worksheet, imageIds: Map<number, number>, afterRow: number, shift: number) {
+export function copyImages(tpl: Workbook, src: Worksheet, out: Workbook, dst: Worksheet, imageIds: Map<number, number>, afterRow: number, shift: number) {
   for (const img of src.getImages()) {
     const id = Number(img.imageId);
     if (!imageIds.has(id)) {

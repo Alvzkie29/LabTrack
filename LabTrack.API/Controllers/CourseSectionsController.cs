@@ -147,12 +147,17 @@ public class CourseSectionsController : ControllerBase
             .Select(m => new { m.SectionId, m.DayOfWeek, m.LabId })
             .ToListAsync();
 
-        // A make-up class is held in its own lab.
+        // A make-up class is held in its own lab, and a class moved for the day in the lab it moved to.
         var makeUpLabs = (await _db.MakeUpClasses
                 .Where(m => sectionIds.Contains(m.SectionId))
                 .Select(m => new { m.SectionId, m.Date, m.LabId })
                 .ToListAsync())
             .ToDictionary(m => (m.SectionId, m.Date), m => m.LabId);
+        foreach (var r in await _db.LabReassignments
+                     .Where(r => r.Kind == ReassignmentKind.RoomChange && r.SectionId != null && sectionIds.Contains(r.SectionId.Value))
+                     .Select(r => new { SectionId = r.SectionId!.Value, r.Date, r.LabId })
+                     .ToListAsync())
+            makeUpLabs[(r.SectionId, r.Date)] = r.LabId;
 
         var activePcsByLab = await _db.Workstations
             .Where(w => w.IsActive)

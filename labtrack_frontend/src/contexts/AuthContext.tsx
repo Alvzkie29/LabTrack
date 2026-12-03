@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fetchMe, login as apiLogin, logout as apiLogout, type AuthResponse, type LoginPayload, type Role } from "../api/auth";
 import { getToken } from "../api/client";
+import { isStationLocked } from "../api/pinStation";
 
 export type { Role };
 
@@ -25,9 +26,9 @@ const PERMISSIONS: Record<Role, string[]> = {
     "/courses",
     "/at-risk",
     "/schedule",
-    "/weekly-report", 
+    "/weekly-report", "/official-forms",
     "/class-status",
-    "/make-up-classes",
+    "/make-up-classes", "/lab-reassignments",
     "/academic-years",
     "/laboratories",
     "/email-reminders",
@@ -43,9 +44,9 @@ const PERMISSIONS: Record<Role, string[]> = {
     "/courses",
     "/at-risk",
     "/schedule",
-    "/weekly-report", 
+    "/weekly-report", "/official-forms",
     "/class-status",
-    "/make-up-classes",
+    "/make-up-classes", "/lab-reassignments",
     "/academic-years",
     "/laboratories",
     "/email-reminders",
@@ -59,10 +60,10 @@ const PERMISSIONS: Record<Role, string[]> = {
     "/workstation",
     "/schedule",
     "/confirm-session", "/imports",
-    "/attendance-report",
+    "/attendance-report", "/official-forms",
     "/settings",
     "/class-status",
-    "/make-up-classes",
+    "/make-up-classes", "/lab-reassignments",
   ],
   Faculty: [],
   Student: [],
@@ -114,7 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // against the backend and restore the session instead of forcing a re-login.
   useEffect(() => {
     const token = getToken();
-    if (!token) {
+    // A station token is not a staff session; the PIN screen uses it directly.
+    if (!token || isStationLocked()) {
       setIsLoading(false);
       return;
     }

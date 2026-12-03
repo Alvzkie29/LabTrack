@@ -46,3 +46,7 @@ export function adminCreateUser(payload: CreateUserPayload) {
     body: payload,
   });
 }
+/** Administrator: sets a new PIN for a faculty member who forgot theirs, and clears any PIN lockout. */
+export function resetUserPin(id: string, pin: string) {
+  return apiRequest<void>(`/api/users/${id}/pin`, { method: "POST", body: { pin } });
+}

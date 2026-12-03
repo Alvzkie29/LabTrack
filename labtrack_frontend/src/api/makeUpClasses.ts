@@ -15,7 +15,10 @@ export interface MakeUpClass {
   endTime: string;
   hours: number;
   reason: string | null;
+  /** Empty when no approved request is attached yet (a make-up recorded on the spot as a lab reassignment). */
   attachmentName: string;
+  /** Recorded on the spot from Lab Reassignments; removed from there, not here. */
+  fromReassignment: boolean;
   createdBy: string;
   createdAt: string;
   /** null until the faculty confirms; then "Awaiting final confirmation" or "Confirmed". */
@@ -68,4 +71,11 @@ export async function openMakeUpAttachment(id: number) {
   if (tab) tab.location.href = url;
   else window.location.href = url;
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Attaches (or replaces) the approved request, e.g. for a make-up recorded on the spot as a lab reassignment. */
+export function uploadMakeUpAttachment(id: number, attachment: File) {
+  const form = new FormData();
+  form.append("attachment", attachment);
+  return apiRequest<{ makeUpId: number; attachmentName: string }>(`/api/makeupclasses/${id}/attachment`, { method: "POST", body: form, keepSessionOn401: true });
 }

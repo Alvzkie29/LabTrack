@@ -44,4 +44,32 @@ public class TokenService
 
         return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
     }
+
+    /// <summary>The role of a Faculty PIN station token. It carries no staff role.</summary>
+    public const string StationRole = "PinStation";
+    /// <summary>Claim holding the laboratory a PIN station is locked to.</summary>
+    public const string StationLabClaim = "stationLabId";
+
+    /// <summary>
+    /// A token for a Master PC locked to Faculty PIN mode: it can only use /api/pinstation (the
+    /// classes in its laboratory today, faculty PIN confirmation and PIN changes). It records the
+    /// staff member who locked it, and lasts a school day.
+    /// </summary>
+    public (string token, DateTime expiresAt) GenerateStationToken(ApplicationUser lockedBy, Laboratory lab)
+    {
+        var jwtSection = _config.GetSection("Jwt");
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSection["Key"]!));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, lockedBy.Id),
+            new("fullName", $"Faculty PIN station, {lab.Name}"),
+            new(StationLabClaim, lab.LabId.ToString()),
+            new(ClaimTypes.Role, StationRole),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+        var expiresAt = DateTime.UtcNow.AddHours(14);
+        var token = new JwtSecurityToken(jwtSection["Issuer"], jwtSection["Audience"], claims, expires: expiresAt, signingCredentials: creds);
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
+    }
 }
