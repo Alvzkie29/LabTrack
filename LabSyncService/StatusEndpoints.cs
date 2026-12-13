@@ -24,7 +24,7 @@ public static class StatusEndpoints
         page.MapGet("/status/master-unreachable.png", () => Asset("master-unreachable.png", "image/png"));
 
         page.MapGet("/status/data", async (HttpContext context, SyncOptions options, SnapshotStore store, OfflineQueue queue,
-            ConfirmationStore confirmations, SyncStatus status, CentralServer server) =>
+            ConfirmationStore confirmations, SyncStatus status, CentralServer server, ServiceAddress address) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             var snapshot = store.Current is { } current && current.LabId == options.LabId ? current : null;
@@ -43,8 +43,9 @@ public static class StatusEndpoints
             {
                 options.LabId,
                 snapshot?.Confirmation?.RoomCode,
-                ServerUrl = options.ServerUrl,
+                ServerUrl = address.Current.AbsoluteUri,
                 ServerReachable = reachable,
+                Problem = reachable ? null : status.LastError,
                 SnapshotAgeMinutes = age is null ? (int?)null : (int)age.Value.TotalMinutes,
                 SnapshotExpired = age > TimeSpan.FromHours(options.SnapshotMaxAgeHours),
                 Students = snapshot?.Students.Count ?? 0,

@@ -57,12 +57,22 @@ builder.Services.AddRateLimiter(rate =>
         }));
 });
 
+// Follows the Server to a new IP address (for example after the network or hotspot changed): see ServiceAddress.
+var serverAddress = new ServiceAddress("Server", new Uri(options.ServerUrl.TrimEnd('/') + "/"), "api/agent/health",
+    ServerTls.Policy(options.ServerCertificateSha256), saveFile: options.StoragePath("server-address.json"));
+builder.Services.AddSingleton(serverAddress);
 builder.Services.AddHttpClient("server", http =>
 {
     http.BaseAddress = new Uri(options.ServerUrl.TrimEnd('/') + "/");
     http.Timeout = TimeSpan.FromSeconds(20);
     http.DefaultRequestHeaders.Add("X-Sync-Key", options.ApiKey);
-}).ConfigurePrimaryHttpMessageHandler(() => ServerTls.CreateHandler(options.ServerCertificateSha256));
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+    SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, errors) => serverAddress.Validate(certificate, errors) },
+})
+  .AddHttpMessageHandler(() => new FollowAddressHandler(serverAddress));
 
 var app = builder.Build();
 app.UseRateLimiter();

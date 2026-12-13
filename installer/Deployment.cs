@@ -256,7 +256,14 @@ internal static partial class Deployment
         var installed = ReadInstallation(role) ?? throw new InvalidOperationException("Install this role first.");
         var uri = new Uri(LocalNetwork.HttpsUrl(host, new Uri(installed.Url).Port));
         if (uri.AbsoluteUri == installed.Url) throw new InvalidOperationException("LabTrack already uses this address.");
-        return ReconfigureAsync(role, progress, HealthCheck.Rollback, (current, settings) =>
+        return ChangeAddressCoreAsync(role, uri, progress);
+    }
+
+    private static async Task<Installation> ChangeAddressCoreAsync(MachineRole role, Uri uri, IProgress<string> progress)
+    {
+        // A new network is often a Public one: renew the firewall rule so it covers every network type.
+        await AllowFirewallAsync(role, uri.Port);
+        return await ReconfigureAsync(role, progress, HealthCheck.Rollback, (current, settings) =>
         {
             var fingerprint = current.CertificateSha256;
             // The certificate always names this computer, so moving to the computer name keeps it and every pairing.
@@ -762,7 +769,9 @@ internal static partial class Deployment
     {
         await RemoveFirewallAsync(role, port);
         await RunAsync("netsh.exe", ["advfirewall", "firewall", "add", "rule", $"name={FirewallRule(role, port)}", "dir=in", "action=allow",
-            "protocol=TCP", $"localport={port}", "remoteip=localsubnet", "profile=private,domain"]);
+            // Every network type: Windows marks a new Wi-Fi or phone hotspot as Public, and a rule for Private
+            // networks only would then block the lab's own PCs. Only computers on the same local subnet are let in.
+            "protocol=TCP", $"localport={port}", "remoteip=localsubnet", "profile=any"]);
     }
 
     private static Task RemoveFirewallAsync(MachineRole role, int port) => RunAsync("netsh.exe",

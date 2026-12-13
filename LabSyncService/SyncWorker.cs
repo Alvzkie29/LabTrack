@@ -10,9 +10,9 @@ public sealed class SyncStatus
 
 public enum CentralAvailability { Online, Unavailable, Unknown }
 
-public sealed class CentralServer(IHttpClientFactory clients, SyncOptions options)
+public sealed class CentralServer(IHttpClientFactory clients, SyncOptions options, ServiceAddress address)
 {
-    public string DashboardUrl => new Uri(new Uri(options.ServerUrl.TrimEnd('/') + "/"), "confirm-session").AbsoluteUri;
+    public string DashboardUrl => new Uri(address.Current, "confirm-session").AbsoluteUri;
 
     public async Task<CentralAvailability> CheckAsync(CancellationToken cancellationToken)
     {
@@ -44,11 +44,12 @@ public sealed class CentralServer(IHttpClientFactory clients, SyncOptions option
 }
 
 public sealed class SyncWorker(IHttpClientFactory clients, SyncOptions options, SnapshotStore snapshots,
-    OfflineQueue attendance, ConfirmationStore confirmations, SyncStatus status, ILogger<SyncWorker> logger) : BackgroundService
+    OfflineQueue attendance, ConfirmationStore confirmations, SyncStatus status, ServiceAddress address, ILogger<SyncWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var nextSnapshot = DateTime.MinValue;
+        var retryingAtNewAddress = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -82,10 +83,23 @@ public sealed class SyncWorker(IHttpClientFactory clients, SyncOptions options, 
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                status.LastError = "Could not sync with the LabTrack server.";
+                // No answer at all: the Server may have a new IP address. Look for it and, if found, sync there now.
+                if (!retryingAtNewAddress && ex is HttpRequestException { StatusCode: null } or TaskCanceledException)
+                {
+                    var before = address.Current;
+                    if (await address.TryFindAsync(stoppingToken))
+                    {
+                        if (address.Current != before)
+                            logger.LogWarning("The LabTrack Server moved from {Old} to {New}; syncing there.", before, address.Current);
+                        retryingAtNewAddress = true; // one immediate retry, then the usual 30-second wait
+                        continue;
+                    }
+                }
+                status.LastError = ServerProblem.Describe(ex, address.Current.AbsoluteUri);
                 logger.LogWarning(ex, "LabTrack sync will retry. {AttendanceCount} attendance records waiting.", attendance.Count);
             }
 
+            retryingAtNewAddress = false;
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
         }
     }

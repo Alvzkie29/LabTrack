@@ -33,11 +33,14 @@ function show(data) {
   $("dashboard").hidden = !online;
   $("confirm").hidden = online || !data.offlineConfirmation;
 
-  const note = data.snapshotAgeMinutes === null
+  const problem = online ? "" : data.problem
+    || "The Server is not answering. Check that it is on and on the same Wi-Fi or network as this Master PC.";
+  const freshness = data.snapshotAgeMinutes === null
     ? "This Master PC has not received its first update yet, so offline logins are not available."
     : data.snapshotExpired
       ? "The offline list has expired. Offline logins start working again after the next update from the server."
       : "";
+  const note = [problem, freshness].filter(Boolean).join(" ");
   $("note").textContent = note;
   $("note").hidden = !note;
 }
