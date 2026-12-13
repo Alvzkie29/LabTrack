@@ -17,6 +17,7 @@ import { WorkstationsPage } from "@/pages/client/Workstation";
 import { CoursesPage } from "@/pages/client/Courses";
 import { CourseDetailPage } from "@/pages/client/CourseSection";
 import { AtRiskPage } from "@/pages/client/AtRisk";
+import { FacultyProgressPage } from "@/pages/client/FacultyProgress";
 import { SchedulePage } from "@/pages/client/Schedule";
 import { AuditLogPage } from "@/pages/client/AuditLog";
 import { ComplianceReportPage } from "@/pages/client/ComplianceReport";
@@ -64,6 +65,7 @@ function App() {
                 <Route path="/courses" element={<CoursesPage />} />
                 <Route path="/courses/:sectionId" element={<CourseDetailPage />} />
                 <Route path="/at-risk" element={<AtRiskPage />} />
+                <Route path="/faculty-progress" element={<FacultyProgressPage />} />
                 <Route path="/schedule" element={<SchedulePage />} />
                 <Route path="/audit-log" element={<AuditLogPage />} />
                 <Route path="/compliance-report" element={<ComplianceReportPage />} />

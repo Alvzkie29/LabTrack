@@ -42,6 +42,21 @@ export function getLabWorkstations(labId: number) {
   return apiRequest<WorkstationEntry[]>(`/api/laboratories/${labId}/workstations`);
 }
 
+/** A PC with a student logged in now: they logged in today and their class hasn't ended yet. */
+export interface WorkstationInUse {
+  workstationId: number;
+  student: string;
+  studentSchoolId: string;
+  sectionCode: string;
+  subjectCode: string;
+  loginTime: string;   // UTC
+  endsAt: string;      // "HH:mm", Philippine time
+}
+
+export function getLabInUse(labId: number) {
+  return apiRequest<WorkstationInUse[]>(`/api/laboratories/${labId}/in-use`);
+}
+
 export function createLaboratory(body: LaboratoryInput) {
   return apiRequest<LaboratorySummary>("/api/laboratories", { method: "POST", body });
 }

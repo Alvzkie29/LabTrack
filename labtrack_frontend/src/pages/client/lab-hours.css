@@ -1,0 +1,51 @@
+/* Required lab hours card on the Settings page (Administrator and Custodian). */
+.lh-intro { font-size: 13px; line-height: 1.55; color: var(--st-muted, #6b5f63); margin: -6px 0 16px; }
+.lh-state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--st-muted, #6b5f63); }
+.lh-default { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: end; gap: 16px; }
+.lh-preview { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; font-size: 13px; }
+.lh-preview small { font-size: 11.5px; color: var(--st-muted, #6b5f63); line-height: 1.5; }
+.lh-err { color: var(--st-err, #b42318); font-size: 12.5px; }
+.lh-apply { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 13px; cursor: pointer; }
+.lh-apply input { width: 16px; height: 16px; accent-color: var(--st-accent, #800000); }
+.lh-table-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 8px; }
+.lh-table-head .st-group-label { margin: 0; }
+.lh-table-head .st-group-label span { margin-left: 6px; font-weight: 500; opacity: .7; }
+.lh-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--st-border); border-radius: 9px; background: var(--st-field); color: var(--st-muted, #6b5f63); }
+.lh-search input { border: none; outline: none; background: transparent; font: inherit; font-size: 12.5px; color: var(--st-text); width: 180px; }
+.lh-search input::-webkit-search-cancel-button { appearance: none; }
+.lh-table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--st-border); border-radius: 10px; }
+.lh-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.lh-table th { position: sticky; top: 0; z-index: 1; background: var(--st-field); text-align: left; font-weight: 600; font-size: 11.5px; padding: 8px 10px; border-bottom: 1px solid var(--st-border); white-space: nowrap; }
+.lh-table td { padding: 7px 10px; border-bottom: 1px solid var(--st-border); vertical-align: middle; }
+.lh-table tr:last-child td { border-bottom: none; }
+.lh-table td:first-child b { display: block; font-family: var(--font-mono); font-size: 12px; }
+.lh-table td:first-child span { display: block; font-size: 11.5px; color: var(--st-muted, #6b5f63); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-table input { width: 76px; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--st-border); background: var(--st-card); color: var(--st-text); font: inherit; }
+.lh-table input:focus { outline: none; border-color: var(--st-accent); box-shadow: 0 0 0 3px var(--st-accent-soft); }
+.lh-table input:disabled { opacity: .6; }
+.lh-table input.is-invalid, .lh-default input.is-invalid { border-color: var(--st-err, #b42318); }
+.lh-table tr.is-changed td { background: color-mix(in srgb, var(--st-accent, #800000) 6%, transparent); }
+.lh-table s { opacity: .6; }
+.lh-empty { text-align: center; color: var(--st-muted, #6b5f63); padding: 18px !important; }
+.lh-card .st-actions { margin-top: 14px; align-items: center; }
+.lh-summary { margin-right: auto; font-size: 12.5px; color: var(--st-muted, #6b5f63); }
+@media (max-width: 640px) {
+  .lh-default { grid-template-columns: 1fr; }
+  .lh-search input { width: 120px; }
+}
+
+/* Password confirmation dialog (rendered outside the page, so it sets its own colours). */
+.lh-dialog { max-width: 440px; border-radius: 14px; }
+.lh-confirm-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.5; }
+.lh-confirm-form { display: flex; flex-direction: column; gap: 12px; }
+.lh-field { display: flex; flex-direction: column; gap: 6px; }
+.lh-field span { font-size: 12.5px; font-weight: 600; }
+.lh-field input { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #ddd6d1; font: inherit; background: #fff; color: #1f1a1c; }
+.lh-field input:focus { outline: none; border-color: #800000; box-shadow: 0 0 0 3px rgba(128, 0, 0, .12); }
+.lh-dialog-error { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 10px; border-radius: 9px; background: #fdecec; color: #9f1d1d; font-size: 12.5px; }
+.lh-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.lh-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid #ddd6d1; background: #fff; color: #3d2d33; font: inherit; font-weight: 600; cursor: pointer; }
+.lh-btn.is-primary { background: #800000; border-color: #800000; color: #fff; }
+.lh-btn:disabled { opacity: .5; cursor: not-allowed; }
+.lh-spin { animation: lh-spin .8s linear infinite; }
+@keyframes lh-spin { to { transform: rotate(360deg); } }

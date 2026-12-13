@@ -7,7 +7,7 @@ import { canAccess, useRole } from "@/contexts/RoleContext";
 import { Restricted } from "@/components/Restricted";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { WorkstationHistoryDrawer } from "@/components/workstations/WorkstationHistoryDrawer";
-import { getLaboratories, getLabWorkstations, type LaboratorySummary, type WorkstationEntry } from "@/api/laboratories";
+import { getLabInUse, getLaboratories, getLabWorkstations, type LaboratorySummary, type WorkstationEntry, type WorkstationInUse } from "@/api/laboratories";
 import { getAttendanceReport } from "@/api/attendance";
 import "./workstation.css";
 
@@ -16,6 +16,12 @@ const EMPTY_LABS: LaboratorySummary[] = [];
 const EMPTY_WORKSTATIONS: WorkstationEntry[] = [];
 const DAY_MS = 86_400_000;
 const todayInManila = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const EMPTY_IN_USE: WorkstationInUse[] = [];
+/** "15:30" becomes "3:30 PM". */
+const clockTime = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
 const utcTimestamp = (value: string) => Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`);
 
 export function WorkstationsPage() {
@@ -29,7 +35,7 @@ export function WorkstationsPage() {
   const [selection, setSelection] = useState<{ labId: number; workstationId: number } | null>(null);
   const [returnFocusElement, setReturnFocusElement] = useState<HTMLElement | null>(null);
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"seat" | "identifier">("seat");
+  const [sort, setSort] = useState<"seat" | "identifier" | "inUse">("seat");
   const [today, setToday] = useState(todayInManila);
   const queryClient = useQueryClient();
   const prefix = ["workstations-page", user?.userId, role] as const;
@@ -57,18 +63,24 @@ export function WorkstationsPage() {
   const attendanceQuery = useQuery({ ...queryOptions, queryKey: [...prefix, "today-logins", activeLabId, today],
     queryFn: () => getAttendanceReport({ labId: activeLabId!, from: new Date(todayStart).toISOString(), to: new Date(todayStart).toISOString() }),
     enabled: allowed && activeLabId !== undefined });
+  // PCs with a student logged in now. Checked again every 30 seconds while the page is open.
+  const inUseQuery = useQuery({ ...queryOptions, staleTime: 15_000, refetchInterval: 30_000,
+    queryKey: [...prefix, "in-use", activeLabId], queryFn: () => getLabInUse(activeLabId!), enabled: allowed && activeLabId !== undefined });
+  const inUseList = inUseQuery.data ?? EMPTY_IN_USE;
+  const inUse = useMemo(() => new Map(inUseList.map((row) => [row.workstationId, row])), [inUseList]);
   const loginsToday = attendanceQuery.isSuccess ? attendanceQuery.data.filter((record) => {
     const timestamp = utcTimestamp(record.loginTime);
     return timestamp >= todayStart && timestamp < todayStart + DAY_MS;
   }).length : null;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return workstations.filter((workstation) => !query || workstation.pcIdentifier.toLocaleLowerCase().includes(query) || workstation.seatLabel.toLocaleLowerCase().includes(query))
-      .sort((a, b) => (sort === "seat" ? a.seatLabel.localeCompare(b.seatLabel, undefined, { numeric: true, sensitivity: "base" }) : a.pcIdentifier.localeCompare(b.pcIdentifier, undefined, { numeric: true, sensitivity: "base" })) || a.workstationId - b.workstationId);
-  }, [workstations, search, sort]);
+    return workstations.filter((workstation) => !query || workstation.pcIdentifier.toLocaleLowerCase().includes(query) || workstation.seatLabel.toLocaleLowerCase().includes(query)
+        || (inUse.get(workstation.workstationId)?.student.toLocaleLowerCase().includes(query) ?? false))
+      .sort((a, b) => (sort === "inUse" ? Number(inUse.has(b.workstationId)) - Number(inUse.has(a.workstationId)) : 0) || (sort !== "identifier" ? a.seatLabel.localeCompare(b.seatLabel, undefined, { numeric: true, sensitivity: "base" }) : a.pcIdentifier.localeCompare(b.pcIdentifier, undefined, { numeric: true, sensitivity: "base" })) || a.workstationId - b.workstationId);
+  }, [workstations, search, sort, inUse]);
   const selectedWorkstation = selection?.labId === activeLabId ? workstations.find((workstation) => workstation.workstationId === selection.workstationId) ?? null : null;
   const loadingPcs = !!activeLab && workstationsQuery.isPending;
-  const refreshing = labsQuery.isFetching || workstationsQuery.isFetching || attendanceQuery.isFetching;
+  const refreshing = labsQuery.isFetching || workstationsQuery.isFetching || attendanceQuery.isFetching || inUseQuery.isFetching;
   const registeredTotal = labsQuery.isSuccess ? labs.reduce((total, lab) => total + lab.workstationCount, 0) : null;
 
   function selectLaboratory(id: number) {
@@ -116,11 +128,11 @@ export function WorkstationsPage() {
           </section>
 
           <section className="ws-inventory" aria-labelledby="ws-inventory-heading">
-            <div className="ws-inventory-heading"><div><h2 id="ws-inventory-heading">Registered computers</h2><p>{activeLab?.name}</p></div><span className="ws-record-count">{workstationsQuery.isSuccess ? `${workstations.length} records` : "Loading records"}</span></div>
-            <div className="ws-search-toolbar"><label className="ws-search-field"><Search size={16} /><input type="search" placeholder="Search PC identifier or seat label…" aria-label="Search workstations" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <div className="ws-inventory-heading"><div><h2 id="ws-inventory-heading">Registered computers</h2><p>{activeLab?.name}</p></div><div className="ws-inventory-chips">{inUseQuery.isSuccess && <span className="ws-in-use-count" title="PCs with a student logged in for a class that is still on"><span className="ws-live-dot" aria-hidden="true" />{inUseList.length} in use now</span>}<span className="ws-record-count">{workstationsQuery.isSuccess ? `${workstations.length} records` : "Loading records"}</span></div></div>
+            <div className="ws-search-toolbar"><label className="ws-search-field"><Search size={16} /><input type="search" placeholder="Search PC, seat label or student…" aria-label="Search workstations" value={search} onChange={(event) => setSearch(event.target.value)} />
               {search && <button type="button" aria-label="Clear workstation search" onClick={() => setSearch("")}><X size={14} /></button>}</label>
               <SearchableSelect ariaLabel="Sort workstations" className="ws-sort-select" value={sort} onValueChange={setSort} leadingIcon={<ArrowUpDown size={14} />}
-                options={[{ value: "seat", label: "Seat number" }, { value: "identifier", label: "PC identifier" }]} searchPlaceholder="Search sort options…" />
+                options={[{ value: "seat", label: "Seat number" }, { value: "identifier", label: "PC identifier" }, { value: "inUse", label: "In use first" }]} searchPlaceholder="Search sort options…" />
             </div>
             <div className="ws-results-heading"><span aria-live="polite">{loadingPcs ? "Loading workstations…" : workstationsQuery.isError ? "Records unavailable" : `${filtered.length} of ${workstations.length} workstation${workstations.length === 1 ? "" : "s"}`}</span><span>Registration records</span></div>
             {workstationsQuery.isError ? <div className="ws-state ws-inventory-state" role="alert"><CircleAlert size={27} /><h3>Workstations could not be loaded</h3><p>Your laboratory selection is preserved.</p><button type="button" onClick={() => void workstationsQuery.refetch()}>Try again</button></div>
@@ -129,16 +141,20 @@ export function WorkstationsPage() {
               : <div className="ws-pc-grid">{filtered.map((workstation) => {
                 const selected = selectedWorkstation?.workstationId === workstation.workstationId;
                 const Icon = workstation.isActive ? Monitor : MonitorOff;
-                return <button type="button" key={workstation.workstationId} className={`ws-pc-card ${selected ? "is-selected" : ""}`} aria-pressed={selected}
-                  aria-label={`View history for ${workstation.seatLabel}, ${workstation.pcIdentifier}`}
+                const user = inUse.get(workstation.workstationId);
+                return <button type="button" key={workstation.workstationId} className={`ws-pc-card ${selected ? "is-selected" : ""} ${user ? "is-in-use" : ""}`} aria-pressed={selected}
+                  aria-label={`View history for ${workstation.seatLabel}, ${workstation.pcIdentifier}${user ? `, in use by ${user.student} until ${clockTime(user.endsAt)}` : ""}`}
                   onClick={(event) => { setReturnFocusElement(event.currentTarget); setSelection(selected ? null : { labId: activeLabId!, workstationId: workstation.workstationId }); }}>
-                  <div className="ws-pc-card-heading"><h3>{workstation.seatLabel}</h3><span className={`ws-registration-badge ${workstation.isActive ? "" : "is-inactive"}`} title={workstation.isActive ? "Registration active" : "Registration inactive"}>{workstation.isActive ? <CheckCircle2 size={13} /> : <MonitorOff size={13} />}{workstation.isActive ? "Registered" : "Inactive"}</span></div>
+                  <div className="ws-pc-card-heading"><h3>{workstation.seatLabel}</h3>{user
+                    ? <span className="ws-registration-badge is-in-use" title={`Student logged in for ${user.subjectCode} ${user.sectionCode}`}><span className="ws-live-dot" aria-hidden="true" />In use</span>
+                    : <span className={`ws-registration-badge ${workstation.isActive ? "" : "is-inactive"}`} title={workstation.isActive ? "Registration active" : "Registration inactive"}>{workstation.isActive ? <CheckCircle2 size={13} /> : <MonitorOff size={13} />}{workstation.isActive ? "Registered" : "Inactive"}</span>}</div>
                   <div className="ws-pc-illustration" aria-hidden="true"><Icon size={48} strokeWidth={1.15} /><span /></div>
                   <span className="ws-pc-identifier">{workstation.pcIdentifier}</span>
+                  {user && <span className="ws-pc-user"><strong>{user.student}</strong><small>{user.subjectCode} · {user.sectionCode} · until {clockTime(user.endsAt)}</small></span>}
                   <span className="ws-view-history"><span><History size={13} />View history</span><ChevronRight size={14} /></span>
                 </button>;
               })}</div>}
-            <p className="ws-registration-note"><CircleAlert size={13} />Registration status does not indicate whether a computer is currently online.</p>
+            <p className="ws-registration-note"><CircleAlert size={13} /><span><strong className="ws-note-green">Green</strong> PCs have a student logged in for a class that is still on (updates every 30 seconds). A PC goes back to normal when the class ends and the PC agent locks it.</span></p>
           </section>
         </div>
       </>}

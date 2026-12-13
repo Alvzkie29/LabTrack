@@ -1,5 +1,6 @@
 ﻿using LabTrack.Api.Data;
 using LabTrack.Api.Models;
+using LabTrack.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ public class CreateSubjectDto
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int Units { get; set; }
+    /// <summary>Ignored: required hours come from the lab hours a week in Settings (password-protected).</summary>
     public decimal RequiredHours { get; set; }
     public int TermWeeks { get; set; }
 }
@@ -47,7 +49,8 @@ public class SubjectsController : ControllerBase
             Title = dto.Title,
             Description = dto.Description,
             Units = dto.Units,
-            RequiredHours = dto.RequiredHours,
+            // Lab hours a week x weeks; a subject's hours a week are changed in Settings with a password.
+            RequiredHours = LabHoursPolicy.RequiredHours(await LabHoursPolicy.DefaultHoursPerWeekAsync(_db), dto.TermWeeks),
             TermWeeks = dto.TermWeeks
         };
 
@@ -75,8 +78,16 @@ public class SubjectsController : ControllerBase
         subject.Title = dto.Title;
         subject.Description = dto.Description;
         subject.Units = dto.Units;
-        subject.RequiredHours = dto.RequiredHours;
-        subject.TermWeeks = dto.TermWeeks;
+        // The subject keeps its lab hours a week; a different term length changes its required hours.
+        // Hours a week themselves change only in Settings, after the password is entered again.
+        if (dto.TermWeeks != subject.TermWeeks)
+        {
+            var hoursPerWeek = subject.TermWeeks > 0 ? LabHoursPolicy.HoursPerWeek(subject) : await LabHoursPolicy.DefaultHoursPerWeekAsync(_db);
+            subject.TermWeeks = dto.TermWeeks;
+            subject.RequiredHours = LabHoursPolicy.RequiredHours(hoursPerWeek, dto.TermWeeks);
+            await _db.SaveChangesAsync();
+            await LabHoursPolicy.RecomputeActiveSemesterAsync(_db, [subject.SubjectId]);
+        }
 
         await _db.SaveChangesAsync();
         return Ok(new

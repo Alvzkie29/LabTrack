@@ -35,7 +35,9 @@ From the Master PC, open a command prompt and run `ping SERVER-COMPUTER-NAME`, u
 6. **Database name:** letters, digits, and underscores only. Then choose one:
    - **Create a new, empty database with this name** (default). Setup creates it. If the name is already taken, Setup stops and asks for another name.
    - **Reuse an existing LabTrack database.** Its records and accounts are kept.
-7. **Administrator password:** at least 12 characters with a lowercase letter and a digit. It is used for a new database. A reused database keeps the password `admin@labtrack.local` already had there.
+   - **Restore a database from a backup file (.bak).** Select **Choose backup file…** and pick a backup made on another LabTrack Server (for example a teammate's demo data). Setup restores it under the database name above, which must not exist yet. Its accounts, classes, and attendance come with it. No command line is needed.
+   - **Fill the database with demo data** (optional checkbox, for demos and testing). On its first start the Server adds laboratories CL1–CL5 with 40 PCs each, sample faculty and student accounts (for example `CUST-0001` / `Custodian@123`), classes with a weekday timetable, and past attendance. It is added once; later restarts don't add it again. Not available together with restoring a backup, which brings its own data.
+7. **Administrator password:** at least 12 characters with a lowercase letter and a digit. It is used for a new database. A reused or restored database keeps the password `admin@labtrack.local` already had there.
 8. Leave both checkboxes ticked and select **Install**. Wait for "Installed and responding at https://…:7173".
 9. Select **Open LabTrack** and sign in as `admin@labtrack.local`.
 10. Set up the data: laboratories and their PCs, users, the academic year, the schedule, and the student lists.
@@ -114,7 +116,13 @@ Select **Open Master PC status** and enter your laboratory's Master PC address t
 
 The Master PC must have synced with the Server before the outage, and the faculty member needs a PIN set and must be the one assigned to the class.
 
-**Email reminders:** Setup does not write the email settings. Add the `Email` section (host, port, user name, app password, `SendDay`, `SendHour`, `CountMissedFrom`) to `appsettings.Production.json` in the Server's install folder, then stop and start the Server.
+**Email reminders (optional):** The Server sends each faculty member a weekly email about missed lab hours. Setup can configure this, or you can skip it and the Server runs normally without emails.
+
+1. In the Gmail account the reminders come from, turn on 2-Step Verification, then make an app password under **Google Account → Security → App passwords**.
+2. In Setup (role **Server**), tick **Set up weekly email reminders**, enter the Gmail address and app password, and choose the day and time (Philippine time). **Count missed classes from** is optional: meetings before that date are not counted as missed.
+3. Select **Send test email** to check the address and password. The test goes to the sender's own inbox.
+4. On a new Server, the settings are saved with **Install**. On an installed Server, select **Save email settings**: the Server restarts, and if it does not come back the old settings are restored. To stop the emails, untick the box and select **Save email settings**.
+5. On the dashboard, open **Email Reminders** and turn on automatic weekly emails. Setup never turns this on by itself.
 
 ## 7. When an address changes
 
@@ -130,18 +138,38 @@ When a Master PC's own address changes, use **Change address** on that Master PC
 
 Changing from an IP address to the computer name keeps the same certificate, so it only has to be done once.
 
-## 8. Updating
+## 8. Demo data and restoring a database
+
+### Adding demo data to an installed Server
+
+Run `LabTrackSetup.exe`, choose **Server**, and under **Database** select **Add demo data…**. LabTrack restarts once (up to a few minutes) and adds the same demo data as the install checkbox. Existing records are kept, and demo records that already exist are not added twice.
+
+### Restoring a database from a backup file
+
+To replace an installed Server's data with a backup (`.bak`), for example demo data from a teammate:
+
+1. Run `LabTrackSetup.exe` and choose **Server**.
+2. Under **Database**, select **Restore database from a backup file…** and choose the `.bak` file.
+3. Confirm. Everything in LabTrack is replaced by the backup. LabTrack is offline for about a minute.
+
+Before restoring, Setup saves a safety copy of the current database in SQL Server's backup folder and shows where. If the file is not a LabTrack backup, or LabTrack does not start on the restored data, Setup puts the safety copy back automatically. A backup made on a newer SQL Server version than the one on this PC cannot be restored; install the same or a newer SQL Server Express.
+
+To make a backup to send to someone: in SQL Server Management Studio, right-click the database → **Tasks** → **Back Up…**, or run `sqlcmd -S .\SQLEXPRESS -E -Q "BACKUP DATABASE LabTrackDb TO DISK='C:\Users\Public\LabTrackDb.bak' WITH COPY_ONLY, INIT"`.
+
+## 9. Updating
 
 Back up the SQL database first. Then run the newer `LabTrackSetup.exe` on the same PC, choose the same role, and select **Install update**. The database, certificate, settings, attachments, and queued attendance are kept. If the new version does not start, Setup puts the previous version back and says whether it is responding.
 
 On a student PC, **Install update** also applies a newly chosen student PC file, PC name, or emergency code; leave the emergency code empty to keep the current one. A PC Agent that is already running keeps its old version until its user signs out, so nobody's session is unlocked by the update.
 
-## 9. If something goes wrong
+## 10. If something goes wrong
 
 | What you see | Likely cause | What to do |
 |---|---|---|
 | "A database named … already exists" | **Create a new database** is selected but the name is taken | Type another name, or select **Reuse an existing LabTrack database** |
-| Sign-in fails right after installing | An existing database was reused, so the admin keeps its old password | Sign in with that database's existing administrator password |
+| Sign-in fails right after installing | An existing database was reused or restored, so the admin keeps its old password | Sign in with that database's existing administrator password |
+| "This backup was made on a newer SQL Server version" | The `.bak` came from a newer SQL Server than this PC's | Install the same or a newer SQL Server Express, then restore again |
+| "…not a LabTrack database" | The `.bak` holds some other database | Choose a backup of a LabTrack database. Nothing was changed |
 | "Port … is already in use" | Another program, or another copy of LabTrack, is using the port | Stop it, or choose another port |
 | Install fails with "Windows reported: …" | The service could not start; the text gives the reason (often SQL Server) | Fix the setting named in the message and select **Install** again. Setup has already cleaned up, and the database and data are kept |
 | "An earlier installation on this PC did not finish" | A previous attempt was interrupted | Check the settings and select **Install** |
@@ -158,7 +186,7 @@ On a student PC, **Install update** also applies a newly chosen student PC file,
 | Student PC lock screen says it can't reach the server | The Server is down; the PC Agent then tries the Master PC | Students can still log in through the Master PC. If both are down, staff can use the emergency code |
 | "A service named … already exists" | A LabTrack service was installed by hand earlier | Stop and remove that service, then run Setup again |
 
-## 10. Removing LabTrack
+## 11. Removing LabTrack
 
 1. Run `LabTrackSetup.exe` on the PC and choose the role that is installed there.
 2. Select **Uninstall…**.

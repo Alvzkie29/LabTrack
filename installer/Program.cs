@@ -24,6 +24,15 @@ internal sealed class SetupWindow : Form
     private readonly TextBox _database = new() { Text = "LabTrackDb" };
     private readonly RadioButton _newDatabase = new() { Text = "Create a new, empty database with this name", Checked = true, AutoSize = true };
     private readonly RadioButton _reuseDatabase = new() { Text = "Reuse an existing LabTrack database (keeps its records and administrator password)", AutoSize = true };
+    private readonly RadioButton _restoreDatabase = new() { Text = "Restore a database from a backup file (.bak) made on another LabTrack Server", AutoSize = true, MaximumSize = new Size(480, 0) };
+    private readonly TextBox _restoreFile = new() { ReadOnly = true };
+    private readonly Button _browseRestore = ActionButton("Choose backup file…");
+    private readonly List<Control> _restoreFields = [];
+    private readonly List<Control> _databaseControls = [];
+    private readonly Button _restoreInstalled = ActionButton("Restore database from a backup file…");
+    private readonly Button _demoInstalled = ActionButton("Add demo data…");
+    private readonly CheckBox _demoData = new() { Text = "Fill the database with demo data: labs CL1–CL5, sample accounts, classes, and past attendance (for demos and testing)", AutoSize = true, MaximumSize = new Size(480, 0) };
+    private readonly Label _databaseInfo = new() { AutoSize = true, MaximumSize = new Size(480, 0), ForeColor = Color.FromArgb(110, 100, 100) };
     private readonly TextBox _adminPassword = PasswordBox();
     private readonly TextBox _pairingPassword = PasswordBox();
     private readonly TextBox _sqlMedia = new() { ReadOnly = true };
@@ -48,6 +57,19 @@ internal sealed class SetupWindow : Form
     private readonly TextBox _emergency = PasswordBox();
     private readonly TextBox _emergencyConfirm = PasswordBox();
     private readonly CheckBox _lock = new() { Text = "Lock this PC until a student signs in (turn off only for testing)", Checked = true, AutoSize = true };
+    private readonly CheckBox _emailEnabled = new() { Text = "Set up weekly email reminders to faculty (optional, can be done later)", AutoSize = true, MaximumSize = new Size(480, 0) };
+    private readonly TextBox _emailAddress = new();
+    private readonly TextBox _emailPassword = PasswordBox();
+    private readonly TextBox _emailFromName = new() { Text = EmailSettings.DefaultFromName };
+    private readonly ComboBox _emailDay = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _emailHour = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox _emailCountFrom = new() { PlaceholderText = "yyyy-MM-dd, or empty to count from the start of the semester" };
+    private readonly Label _emailPasswordHint = new() { AutoSize = true, MaximumSize = new Size(480, 0), ForeColor = Color.FromArgb(110, 100, 100) };
+    private readonly Button _testEmail = ActionButton("Send test email");
+    private readonly Button _saveEmail = ActionButton("Save email settings");
+    private readonly List<Control> _emailControls = [];
+    private readonly List<Control> _emailFields = [];
+    private EmailSettings? _installedEmail;
     private readonly List<Control> _pairingControls = [];
     private readonly List<Control> _serverControls = [];
     private readonly List<Control> _masterControls = [];
@@ -101,12 +123,48 @@ internal sealed class SetupWindow : Form
         AddField(content, "Database name", _database, _serverControls);
         Add(content, _newDatabase, _serverControls);
         Add(content, _reuseDatabase, _serverControls);
+        Add(content, _restoreDatabase, _serverControls);
+        AddField(content, "Backup file to restore (its accounts, classes, and attendance come with it)", _restoreFile, _restoreFields);
+        Add(content, _browseRestore, _restoreFields);
+        _serverControls.AddRange(_restoreFields);
+        _browseRestore.Click += (_, _) => Browse(_restoreFile, Deployment.BackupFilter);
+        Add(content, _demoData, _serverControls);
+        foreach (var option in new[] { _newDatabase, _reuseDatabase, _restoreDatabase }) option.CheckedChanged += (_, _) => ShowRestoreFields();
         AddField(content, "Initial password for admin@labtrack.local", _adminPassword, _serverControls);
         var browseSql = ActionButton("Choose SQL Server Express setup.exe…");
         browseSql.Click += (_, _) => Browse(_sqlMedia, "SQL Server setup (setup.exe)|setup.exe");
         AddField(content, "SQL Server Express media for a PC without SQL", _sqlMedia, _serverControls);
         Add(content, browseSql, _serverControls);
         Add(content, _terms, _serverControls);
+
+        Add(content, new Label { Text = "Email reminders", AutoSize = true, ForeColor = Maroon, Font = new Font("Segoe UI", 11, FontStyle.Bold), Margin = new Padding(3, 14, 0, 0) }, _emailControls);
+        Add(content, _emailEnabled, _emailControls);
+        _emailDay.Items.AddRange(EmailSettings.Days);
+        _emailHour.Items.AddRange(Enumerable.Range(0, 24).Select(h => (object)$"{(h + 11) % 12 + 1}:00 {(h < 12 ? "AM" : "PM")}").ToArray());
+        var emailGroup = new List<Control>();
+        AddField(content, "Gmail address the reminders are sent from", _emailAddress, emailGroup);
+        AddField(content, "Gmail app password (Google Account → Security → App passwords)", _emailPassword, emailGroup);
+        Add(content, _emailPasswordHint, emailGroup);
+        AddField(content, "Sender name shown in the inbox", _emailFromName, emailGroup);
+        AddField(content, "Day the reminders go out", _emailDay, emailGroup);
+        AddField(content, "Time they go out (Philippine time)", _emailHour, emailGroup);
+        AddField(content, "Count missed classes from (optional)", _emailCountFrom, emailGroup);
+        var emailButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        emailButtons.Controls.AddRange([_testEmail, _saveEmail]);
+        _emailFields.AddRange(emailGroup);
+        _emailControls.AddRange(emailGroup);
+        Add(content, emailButtons, _emailControls);
+        _emailEnabled.CheckedChanged += (_, _) => ShowEmailFields();
+        _testEmail.Click += async (_, _) => await DoAsync(TestEmailAsync);
+        _saveEmail.Click += async (_, _) => await DoAsync(SaveEmailAsync);
+
+        Add(content, new Label { Text = "Database", AutoSize = true, ForeColor = Maroon, Font = new Font("Segoe UI", 11, FontStyle.Bold), Margin = new Padding(3, 14, 0, 0) }, _databaseControls);
+        Add(content, _databaseInfo, _databaseControls);
+        var databaseButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        databaseButtons.Controls.AddRange([_restoreInstalled, _demoInstalled]);
+        Add(content, databaseButtons, _databaseControls);
+        _restoreInstalled.Click += async (_, _) => await DoAsync(RestoreInstalledAsync);
+        _demoInstalled.Click += async (_, _) => await DoAsync(AddDemoDataAsync);
 
         var browsePairing = ActionButton("Choose pairing file…");
         browsePairing.Click += (_, _) =>
@@ -187,6 +245,14 @@ internal sealed class SetupWindow : Form
         var installedUrl = _existing is null ? null : new Uri(_existing.Url);
         foreach (var control in _serverControls) control.Visible = server && _existing is null;
         foreach (var control in _masterControls) control.Visible = master && _existing is null;
+        foreach (var control in _emailControls) control.Visible = server;
+        if (server) FillEmail();
+        ShowRestoreFields();
+        foreach (var control in _databaseControls) control.Visible = server && _existing is not null;
+        if (server && _existing is not null)
+            _databaseInfo.Text = ShowErrorsQuietly(() => Deployment.InstalledDatabase()) is { } db
+                ? $"LabTrack uses the database {db.Database} on SQL Server {db.Instance}. Restoring replaces it with a backup file; a safety copy of the current one is saved first."
+                : "Restoring replaces the database with a backup file; a safety copy of the current one is saved first.";
         // An installed Master PC keeps the pairing fields so it can follow a Server whose address changed.
         foreach (var control in _pairingControls) control.Visible = master;
         // An installed student PC keeps its fields so a new file or PC name can be applied with Install update.
@@ -221,6 +287,119 @@ internal sealed class SetupWindow : Form
         _emergencyConfirm.Clear();
         if (agent) ShowStudentPc();
         KeepOrder();
+    }
+
+    private static (string Instance, string Database)? ShowErrorsQuietly(Func<(string, string)> read)
+    {
+        try { return read(); } catch (Exception) { return null; }
+    }
+
+    private void ShowRestoreFields()
+    {
+        var visible = Role == MachineRole.Server && _existing is null && _restoreDatabase.Checked;
+        foreach (var control in _restoreFields) control.Visible = visible;
+        // A restored backup brings its own data.
+        _demoData.Enabled = !_restoreDatabase.Checked;
+        if (_restoreDatabase.Checked) _demoData.Checked = false;
+        KeepOrder();
+    }
+
+    private async Task AddDemoDataAsync()
+    {
+        if (MessageBox.Show(this,
+                "Add the LabTrack demo data to this Server's database?" + Environment.NewLine + Environment.NewLine
+                + "It adds laboratories CL1–CL5 with 40 PCs each, sample faculty and student accounts (for example CUST-0001 / Custodian@123), "
+                + "classes with a weekday timetable, and past attendance. Existing records are kept; demo records that already exist are not added twice. "
+                + "LabTrack restarts and is offline for up to a few minutes.",
+                "Add demo data", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        var progress = new Progress<string>(message => _status.Text = message);
+        await Task.Run(() => Deployment.AddDemoDataAsync(progress));
+        SelectRole();
+        _status.Text = $"Demo data added. LabTrack is responding at {_existing!.Url}"
+            + Environment.NewLine + "Sign in with the demo accounts, for example Custodian CUST-0001 / Custodian@123.";
+    }
+
+    private async Task RestoreInstalledAsync()
+    {
+        var (instance, database) = Deployment.InstalledDatabase();
+        using var dialog = new OpenFileDialog { Filter = Deployment.BackupFilter, CheckFileExists = true, Title = "Choose the LabTrack database backup to restore" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (MessageBox.Show(this,
+                $"Replace the database {database} with the data in{Environment.NewLine}{dialog.FileName}?{Environment.NewLine}{Environment.NewLine}"
+                + "Everything now in LabTrack (accounts, classes, attendance) is replaced by the backup. A safety copy of the current database is saved first, "
+                + "and it is put back automatically if the restore fails. LabTrack is offline for a minute while this runs.",
+                "Restore database", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        var progress = new Progress<string>(message => _status.Text = message);
+        var safety = await Task.Run(() => Deployment.RestoreServerDatabaseAsync(dialog.FileName, progress));
+        SelectRole();
+        _status.Text = $"Database restored on SQL Server {instance} and LabTrack is responding at {_existing!.Url}"
+            + Environment.NewLine + "Sign in with the accounts from the backup."
+            + Environment.NewLine + $"The previous database was saved as {safety}";
+    }
+
+    // Shows the installed Server's email settings, or empty fields for a new Server.
+    private void FillEmail()
+    {
+        _installedEmail = _existing is null ? null : Deployment.ReadEmail();
+        var email = _installedEmail;
+        _emailEnabled.Checked = email is not null;
+        _emailAddress.Text = email?.Address ?? "";
+        _emailPassword.Clear();
+        _emailFromName.Text = email?.FromName ?? EmailSettings.DefaultFromName;
+        _emailDay.SelectedItem = email?.SendDay ?? "Monday";
+        _emailHour.SelectedIndex = email?.SendHour is >= 0 and < 24 ? email.SendHour : 7;
+        _emailCountFrom.Text = email?.CountMissedFrom ?? "";
+        _emailPasswordHint.Text = email is not null ? "Leave the app password empty to keep the one already saved." : "";
+        _emailEnabled.Text = _existing is null
+            ? "Set up weekly email reminders to faculty (optional, can be done later)"
+            : "Send weekly email reminders to faculty (uncheck and save to stop)";
+        ShowEmailFields();
+    }
+
+    private void ShowEmailFields()
+    {
+        var server = Role == MachineRole.Server;
+        foreach (var control in _emailFields) control.Visible = server && _emailEnabled.Checked;
+        _emailPasswordHint.Visible = server && _emailEnabled.Checked && _emailPasswordHint.Text.Length > 0;
+        _testEmail.Visible = server && _emailEnabled.Checked;
+        // A new Server saves the settings with Install. An installed one saves them here, and saving
+        // with the box unchecked removes them.
+        _saveEmail.Visible = server && _existing is not null && (_emailEnabled.Checked || _installedEmail is not null);
+        KeepOrder();
+    }
+
+    private EmailSettings ReadEmailFields()
+    {
+        var password = _emailPassword.TextLength > 0 ? _emailPassword.Text : _installedEmail?.AppPassword ?? "";
+        return EmailSettings.Create(_emailAddress.Text, password, _emailFromName.Text, _emailDay.SelectedItem as string ?? "",
+            Math.Max(0, _emailHour.SelectedIndex), _emailCountFrom.Text);
+    }
+
+    private async Task TestEmailAsync()
+    {
+        var email = ReadEmailFields();
+        _status.Text = $"Sending a test email to {email.Address}…";
+        await email.SendTestAsync();
+        _status.Text = $"Test email sent to {email.Address}. Check that inbox (and its spam folder).";
+    }
+
+    private async Task SaveEmailAsync()
+    {
+        var progress = new Progress<string>(message => _status.Text = message);
+        if (!_emailEnabled.Checked)
+        {
+            if (_installedEmail is null) { _status.Text = "Email reminders are not set up, so there is nothing to save."; return; }
+            if (MessageBox.Show(this, "The email settings are removed from the Server and it stops sending reminder emails. The Server restarts, which takes a few seconds.",
+                    "Remove email settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            await Task.Run(() => Deployment.RemoveEmailAsync(progress));
+            SelectRole();
+            _status.Text = "Email settings removed. The Server no longer sends reminder emails.";
+            return;
+        }
+        var email = ReadEmailFields();
+        await Task.Run(() => Deployment.SaveEmailAsync(email, progress));
+        SelectRole();
+        _status.Text = $"Email settings saved. Reminders are sent from {email.Address} on {email.SendDay}s at {_emailHour.Items[email.SendHour]} when automatic weekly emails are on (dashboard → Email Reminders).";
     }
 
     // Windows moves a field when it is shown for the first time, which put "Connect and load laboratories"
@@ -342,10 +521,14 @@ internal sealed class SetupWindow : Form
                 && (media is null || !_terms.Checked))
                 throw new InvalidOperationException("Choose the SQL Server Express media and accept the Microsoft license terms.");
         }
+        var email = _existing is null && Role == MachineRole.Server && _emailEnabled.Checked ? ReadEmailFields() : null;
         var url = _existing?.Url ?? LocalNetwork.HttpsUrl(_address.Text, (int)_port.Value);
+        var restoreFrom = _existing is null && Role == MachineRole.Server && _restoreDatabase.Checked ? _restoreFile.Text : null;
+        if (restoreFrom is { Length: 0 }) throw new InvalidOperationException("Choose the backup file to restore.");
         var request = new InstallRequest(Role, url, _instance.Text.Trim(), _database.Text.Trim(), _adminPassword.Text,
-            media, _lan.Checked, _trust.Checked, _pairing, _lab.SelectedItem as LabOption, _folder.Text, _newDatabase.Checked);
-        var reused = _existing is null && Role == MachineRole.Server && !request.NewDatabase;
+            media, _lan.Checked, _trust.Checked, _pairing, _lab.SelectedItem as LabOption, _folder.Text, _newDatabase.Checked, email, restoreFrom,
+            _existing is null && Role == MachineRole.Server && _demoData.Checked && restoreFrom is null);
+        var reused = _existing is null && Role == MachineRole.Server && _reuseDatabase.Checked;
         try
         {
             var progress = new Progress<string>(message => _status.Text = message);
@@ -361,10 +544,16 @@ internal sealed class SetupWindow : Form
         finally
         {
             _adminPassword.Clear();
+            _emailPassword.Clear();
         }
         SelectRole();
         var suffix = Role == MachineRole.Server ? "Export a pairing file for the Master PC." : "The Master PC is configured for attendance sync.";
+        if (Role == MachineRole.Server)
+            suffix += Environment.NewLine + (email is null ? "Email reminders are not set up. You can set them up here later."
+                : $"Email reminders will be sent from {email.Address}. Turn on automatic weekly emails on the dashboard's Email Reminders page.");
         if (reused) suffix = "The existing database was reused: sign in with the administrator password it already had." + Environment.NewLine + suffix;
+        if (restoreFrom is not null) suffix = "The database was restored from the backup file: sign in with the accounts it holds." + Environment.NewLine + suffix;
+        if (request.DemoData) suffix = "Demo data was added: sign in with the demo accounts, for example Custodian CUST-0001 / Custodian@123." + Environment.NewLine + suffix;
         _status.Text = $"Installed and responding at {_existing!.Url}{Environment.NewLine}{suffix}";
     }
 

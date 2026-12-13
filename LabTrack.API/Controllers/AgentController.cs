@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using Slot = LabTrack.Api.Services.LabSlot;
 namespace LabTrack.Api.Controllers;
 
 public class ConfirmAttendanceDto
@@ -137,54 +138,9 @@ public class AgentController : ControllerBase
         return Ok(new { attendance.AttendanceId, AlreadyRecorded = false, Section = ToOption(meeting, true, now) });
     }
 
-    /// <summary>A class session in this lab today: a regular lab meeting, a make-up class, or a class moved here today.</summary>
-    private sealed record Slot(int SectionId, CourseSection CourseSection, TimeOnly StartTime, TimeOnly EndTime, string? Tag);
-
-    /// <summary>
-    /// The sessions in this lab today, for classes of the active semester: the lab meetings of
-    /// classes running in the current term, plus the make-up classes set for today.
-    /// </summary>
-    private async Task<List<Slot>> GetTodaysMeetingsAsync(int labId, DateTime now)
-    {
-        var day = now.DayOfWeek.ToString(); // "Monday", same format the meetings are saved in
-        var date = DateOnly.FromDateTime(now);
-        var localDate = now.Date;
-
-        var meetings = await _db.SectionSchedules
-            .Include(m => m.CourseSection).ThenInclude(s => s.Subject)
-            .Include(m => m.CourseSection).ThenInclude(s => s.AcademicYear)
-            .Where(m => m.LabId == labId && m.DayOfWeek == day && m.CourseSection.AcademicYear.IsActive
-                && m.CourseSection.AcademicYear.StartDate.Date <= localDate && m.CourseSection.AcademicYear.EndDate.Date >= localDate)
-            .ToListAsync();
-
-        var makeUps = await _db.MakeUpClasses
-            .Include(m => m.CourseSection).ThenInclude(s => s.Subject)
-            .Include(m => m.CourseSection).ThenInclude(s => s.AcademicYear)
-            .Where(m => m.LabId == labId && m.Date == date && m.CourseSection.AcademicYear.IsActive
-                && m.CourseSection.AcademicYear.StartDate.Date <= localDate && m.CourseSection.AcademicYear.EndDate.Date >= localDate)
-            .ToListAsync();
-
-        // Lab reassignments today: a class whose slot here was released is no longer offered, and a
-        // class that moved its regular meeting here is.
-        var reassignments = await _db.LabReassignments
-            .Include(r => r.CourseSection!).ThenInclude(s => s.Subject)
-            .Include(r => r.CourseSection!).ThenInclude(s => s.AcademicYear)
-            .Where(r => r.LabId == labId && r.Date == date)
-            .ToListAsync();
-        var released = await LabBookings.VacatedSectionIdsAsync(_db, labId, date);
-        var roomChanges = reassignments
-            .Where(r => r.Kind == ReassignmentKind.RoomChange && r.CourseSection is { AcademicYear.IsActive: true })
-            .Select(r => new Slot(r.SectionId!.Value, r.CourseSection!, r.StartTime, r.EndTime, "room change"));
-
-        return meetings
-            .Where(m => m.CourseSection.RunsOn(date)) // a 1st-term class is not offered in the 2nd term, and the other way round
-            .Where(m => !released.Contains(m.SectionId))
-            .Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, null))
-            .Concat(makeUps.Select(m => new Slot(m.SectionId, m.CourseSection, m.StartTime, m.EndTime, "make-up class")))
-            .Concat(roomChanges)
-            .OrderBy(m => m.StartTime)
-            .ToList();
-    }
+    /// <summary>The class sessions in this lab today (see <see cref="TodaysLabSessions"/>).</summary>
+    private Task<List<Slot>> GetTodaysMeetingsAsync(int labId, DateTime now) =>
+        TodaysLabSessions.GetAsync(_db, labId, now);
 
     private Task<bool> MustChangePasswordAsync(string userId) =>
         _db.Users.Where(u => u.Id == userId).Select(u => u.MustChangePassword).FirstOrDefaultAsync();

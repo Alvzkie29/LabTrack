@@ -8,6 +8,7 @@ import { changePassword } from "@/api/auth";
 import { ApiError } from "@/api/client";
 import { snackbar } from "@/utils/snackbar";
 import { ACCENTS, DEFAULT_THEME, useThemePreference, type ThemeAccent, type ThemeMode } from "@/utils/Theme";
+import { LabHoursCard } from "./LabHoursCard";
 import "./settings.css";
 
 function initialsFor(fullName: string) {
@@ -51,6 +52,7 @@ export function SettingsPage() {
         </section>
 
         <ChangePasswordCard />
+        {(user?.role === "Administrator" || user?.role === "Custodian") && <LabHoursCard />}
         <AppearanceCard />
       </div>
     </div>

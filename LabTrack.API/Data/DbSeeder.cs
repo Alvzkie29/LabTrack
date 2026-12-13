@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LabTrack.Api.Data;
 
-public static class DbSeeder
+public static partial class DbSeeder
 {
     public static readonly string[] Roles = { "Administrator", "Custodian", "LabAssistant", "Faculty", "Student" } ;
 
@@ -69,8 +69,10 @@ public static class DbSeeder
         {
             Label = "2026-2027",
             TermType = TermType.FirstSemester,
-            StartDate = DateTime.Today.AddMonths(-3),
-            EndDate = DateTime.Today.AddMonths(3),
+            // An 18-week semester in its 17th week: classes that kept up have already passed their
+            // required hours (Compliant), so the demo shows all three compliance statuses.
+            StartDate = DateTime.Today.AddDays(-7 * 16),
+            EndDate = DateTime.Today.AddDays(7 * 2),
             IsActive = true
         };
 

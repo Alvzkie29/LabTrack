@@ -407,6 +407,7 @@ public class CourseSectionsController : ControllerBase
             .GroupBy(l => NormalizeKey(l.RoomCode)).ToDictionary(g => g.Key, g => g.First());
         var subjects = (await _db.Subjects.ToListAsync())
             .GroupBy(s => NormalizeKey(s.Code)).ToDictionary(g => g.Key, g => g.First());
+        decimal? hoursPerWeek = null; // read once, when the first new subject needs it
         var sections = (await _db.CourseSections.Include(c => c.Schedules)
             .Where(c => c.AyId == ayId).ToListAsync()).ToDictionary(c => c.SectionCode);
         var newSections = new List<CourseSection>();
@@ -457,7 +458,8 @@ public class CourseSectionsController : ControllerBase
             var subjectKey = NormalizeKey(subjectCode);
             if (!subjects.TryGetValue(subjectKey, out var subject))
             {
-                // "1st Term" or "2nd Term" is a 9-week term (27 hours); "Sem" is a semester (54 hours).
+                // "1st Term" or "2nd Term" is a 9-week term; "Sem" is an 18-week semester. Required hours =
+                // weeks x the default lab hours a week (Settings, Administrator or Custodian).
                 var term = Cell(termCol).ToLowerInvariant();
                 var weeks = term.Contains("term") ? 9 : term.Contains("sem") ? 18 : 0;
                 if (weeks == 0)
@@ -476,7 +478,7 @@ public class CourseSectionsController : ControllerBase
                     Units = decimal.TryParse(Cell(unitsCol), NumberStyles.Number, CultureInfo.InvariantCulture, out var units)
                         ? (int)units : 3,
                     TermWeeks = weeks,
-                    RequiredHours = weeks == 9 ? 27m : 54m
+                    RequiredHours = LabHoursPolicy.RequiredHours(hoursPerWeek ??= await LabHoursPolicy.DefaultHoursPerWeekAsync(_db), weeks)
                 };
                 _db.Subjects.Add(subject);
                 subjects[subjectKey] = subject;

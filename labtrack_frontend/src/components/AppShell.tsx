@@ -26,6 +26,7 @@ import {
   ChevronRight,
   ChevronDown,
   Shuffle,
+  UserCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -74,6 +75,7 @@ const NAV_GROUPS: NavGroup[] = [
     { to: "/weekly-report",     label: "Weekly Report",      icon: <FileSpreadsheet className={IC} strokeWidth={1.75} /> },
     { to: "/official-forms",    label: "Official Forms",     icon: <ClipboardList className={IC} strokeWidth={1.75} /> },
     { to: "/compliance-report", label: "Compliance Report", icon: <FileSpreadsheet className={IC} strokeWidth={1.75} /> },
+    { to: "/faculty-progress", label: "Faculty Progress", icon: <UserCheck className={IC} strokeWidth={1.75} /> },
     { to: "/at-risk",   label: "At Risk",   icon: <AlertCircle className={IC} strokeWidth={1.75} /> },
   ] },
   { id: "administration", label: "Administration", items: [

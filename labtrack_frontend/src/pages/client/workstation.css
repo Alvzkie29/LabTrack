@@ -22,3 +22,19 @@
 }
 @media (max-width: 359px) { .ws-master-profile { display: block; }.ws-master-portrait { height: 180px; }.ws-profile-body { padding: 0 18px 20px; }.ws-pc-grid { grid-template-columns: 1fr; }.ws-pc-card-heading { flex-wrap: nowrap; } }
 @media (prefers-reduced-motion: reduce) { .ws-pc-card, .ws-lab-tabs > button { transition: none; }.ws-pc-card:hover { transform: none; }.ws-spin, .ws-skeleton { animation: none; } }
+/* PC in use now: a student is logged in for a class that is still on */
+.ws-inventory-chips { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ws-in-use-count { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid #b7dfc1; border-radius: 7px; background: #e9f6ec; color: #1a7f37; font-size: 11px; font-weight: 600; }
+.ws-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #2da44e; box-shadow: 0 0 0 0 #2da44e80; animation: ws-live 1.8s ease-out infinite; flex-shrink: 0; }
+@keyframes ws-live { 70% { box-shadow: 0 0 0 6px #2da44e00; } 100% { box-shadow: 0 0 0 0 #2da44e00; } }
+.ws-pc-card.is-in-use { border: 2px solid #2da44e; background: #f6fbf7; box-shadow: 0 0 0 3px #2da44e1f; padding: 13px; }
+.ws-pc-card.is-in-use:hover { border-color: #1a7f37; box-shadow: 0 7px 20px #1a7f3718, 0 0 0 3px #2da44e26; }
+.ws-pc-card.is-in-use.is-selected { box-shadow: 0 0 0 3px #80000030; }
+.ws-pc-card.is-in-use .ws-pc-illustration { color: #1a7f37; }
+.ws-pc-card.is-in-use .ws-pc-illustration > span { background: #b7dfc1; }
+.ws-registration-badge.is-in-use { gap: 5px; background: #dcf2e1; color: #1a7f37; font-weight: 600; }
+.ws-pc-user { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; text-align: center; min-width: 0; }
+.ws-pc-user strong { font-size: 11px; font-weight: 600; color: #1d3b26; overflow-wrap: anywhere; }
+.ws-pc-user small { font-size: 10px; color: #4f6b57; }
+.ws-note-green { color: #1a7f37; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ws-live-dot { animation: none; } }

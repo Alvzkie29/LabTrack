@@ -20,7 +20,8 @@ namespace LabTrack.Setup;
 // Agent is a student PC: the PC Agent, started at each sign-in. It has no service, port, or certificate of its own.
 internal enum MachineRole { Server, Master, Agent }
 internal record InstallRequest(MachineRole Role, string Url, string Instance, string Database, string Password,
-    string? SqlMedia, bool AllowLan, bool TrustLocalCertificate, ServerPairing? Pairing, LabOption? Lab, string Folder, bool NewDatabase);
+    string? SqlMedia, bool AllowLan, bool TrustLocalCertificate, ServerPairing? Pairing, LabOption? Lab, string Folder, bool NewDatabase,
+    EmailSettings? Email = null, string? RestoreFrom = null, bool DemoData = false);
 // Verified is set only after the installed service has answered its health check.
 internal record Installation(string Url, string Release, string CertificateSha256, bool Verified = false);
 internal enum HealthCheck { FirstInstall, Update, Rollback }
@@ -225,7 +226,8 @@ internal static partial class Deployment
             if (role == MachineRole.Server)
             {
                 var settings = JsonNode.Parse(File.ReadAllText(Path.Combine(root, ConfigFile)))!.AsObject();
-                if (settings["BootstrapAdmin"]?.AsObject().Remove("Password") == true)
+                var removedPassword = settings["BootstrapAdmin"]?.AsObject().Remove("Password") == true;
+                if (removedPassword | settings.Remove("DemoData"))
                     WriteJson(Path.Combine(root, ConfigFile), settings);
             }
             return next;
@@ -580,6 +582,10 @@ internal static partial class Deployment
             settings["Jwt"] = new { Key = RandomSecret(), Issuer = "LabTrack", Audience = "LabTrack", ExpiryMinutes = 480 };
             settings["Sync"] = new { ApiKey = RandomSecret(), OfflineConfirmation = new { Enabled = true } };
             settings["BootstrapAdmin"] = new { RequireConfiguredPassword = true, request.Password };
+            // Optional: without it the Server runs normally and only the weekly reminder emails are off.
+            if (request.Email is not null) settings["Email"] = request.Email.ToJson();
+            // Seeds the capstone demo data on the first start only; removed again once the Server answers.
+            if (request.DemoData) settings["DemoData"] = new { Seed = true };
         }
         else
         {
@@ -695,7 +701,8 @@ internal static partial class Deployment
         var path = role == MachineRole.Server ? "/" : "/health";
         // A new Master PC must fetch its first snapshot; the service retries the Server every 30 seconds.
         var firstSnapshot = role == MachineRole.Master && check == HealthCheck.FirstInstall;
-        var limit = DateTime.UtcNow.AddSeconds(firstSnapshot ? 90 : 60);
+        // The Server applies database migrations, and possibly the demo data, before it answers.
+        var limit = DateTime.UtcNow.AddSeconds(firstSnapshot ? 90 : role == MachineRole.Server && check != HealthCheck.Rollback ? 240 : 60);
         var responding = false;
         while (DateTime.UtcNow < limit)
         {
@@ -791,31 +798,30 @@ internal static partial class Deployment
 
         await using var connection = new SqlConnection(SqlConnectionString(request.Instance, "master"));
         await connection.OpenAsync();
-        var identity = IdentityName(MachineRole.Server);
         var database = request.Database;
         await using var find = new SqlCommand("SELECT DB_ID(@name)", connection);
         find.Parameters.AddWithValue("@name", database);
         var exists = await find.ExecuteScalarAsync() is not (null or DBNull);
+        if (exists && request.RestoreFrom is not null)
+            throw new InvalidOperationException($"A database named {database} already exists on this SQL Server. "
+                + "Type a different name for the restored database, or choose to reuse the existing one "
+                + "(after installing, Restore database… replaces it with a backup).");
+        if (request.RestoreFrom is not null)
+        {
+            await RestoreNewDatabaseAsync(request);
+            return true; // a failed first install removes it again, like a new database
+        }
         if (exists && request.NewDatabase)
             throw new InvalidOperationException($"A database named {database} already exists on this SQL Server. "
                 + "Type a different name for a new, empty database, or choose to reuse the existing one.");
         if (!exists && !request.NewDatabase)
             throw new InvalidOperationException($"There is no database named {database} on this SQL Server. "
                 + "Check the name, or choose to create a new database.");
-        await using var prepare = new SqlCommand($"""
-            IF DB_ID(@name) IS NULL EXEC(N'CREATE DATABASE [{database}]');
-            IF SUSER_ID(@identity) IS NULL CREATE LOGIN [{identity}] FROM WINDOWS;
-            """, connection);
+        await using var prepare = new SqlCommand($"IF DB_ID(@name) IS NULL EXEC(N'CREATE DATABASE [{database}]');", connection);
         prepare.Parameters.AddWithValue("@name", database);
-        prepare.Parameters.AddWithValue("@identity", identity);
         await prepare.ExecuteNonQueryAsync();
         connection.ChangeDatabase(database);
-        await using var grant = new SqlCommand($"""
-            IF DATABASE_PRINCIPAL_ID(@identity) IS NULL CREATE USER [{identity}] FOR LOGIN [{identity}];
-            IF IS_ROLEMEMBER(N'db_owner', @identity) <> 1 ALTER ROLE [db_owner] ADD MEMBER [{identity}];
-            """, connection);
-        grant.Parameters.AddWithValue("@identity", identity);
-        await grant.ExecuteNonQueryAsync();
+        await GrantServiceAccessAsync(connection);
         return !exists;
     }
 

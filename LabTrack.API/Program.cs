@@ -139,8 +139,12 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     db.Database.Migrate();
     await DbSeeder.SeedAsync(scope.ServiceProvider);
-    if (app.Environment.IsDevelopment())
+    // Demo data (capstone demo): in Development, or on an installed server with "DemoData": { "Seed": true }.
+    if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("DemoData:Seed"))
+    {
         await DbSeeder.SeedDemoDataAsync(scope.ServiceProvider);
+        await DbSeeder.SeedDemoLabsAsync(scope.ServiceProvider);
+    }
 }
 
 if (app.Environment.IsDevelopment())

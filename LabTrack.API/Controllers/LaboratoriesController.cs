@@ -99,6 +99,70 @@ public class LaboratoriesController : ControllerBase
         return Ok(labs);
     }
 
+    /// <summary>
+    /// The PCs of one lab in use right now: a student logged in on the PC today and the class
+    /// they logged in for has not ended yet. The PC agent locks the PC when the class ends, so a
+    /// PC stops showing as in use then. (The agent does not report a student who ends early.)
+    /// </summary>
+    [HttpGet("{id:int}/in-use")]
+    [Authorize(Roles = "LabAssistant,Custodian,Administrator")]
+    public async Task<IActionResult> GetInUse(int id)
+    {
+        if (!await _db.Laboratories.AnyAsync(l => l.LabId == id)) return NotFound();
+
+        const int offsetHours = 8; // Philippine time, as in the PC agent
+        var now = DateTime.UtcNow.AddHours(offsetHours);
+        var dayStartUtc = now.Date.AddHours(-offsetHours);
+
+        var logins = await _db.AttendanceSessions
+            .Where(a => a.Workstation.LabId == id && a.LoginTime >= dayStartUtc && a.LoginTime < dayStartUtc.AddDays(1))
+            .Select(a => new
+            {
+                a.WorkstationId,
+                a.SectionId,
+                a.LoginTime,
+                Student = a.Student.FirstName + " " + a.Student.LastName,
+                a.Student.SchoolId,
+                a.CourseSection.SectionCode,
+                SubjectCode = a.CourseSection.Subject.Code,
+            })
+            .ToListAsync();
+        if (logins.Count == 0) return Ok(Array.Empty<object>());
+
+        var sessions = await TodaysLabSessions.GetAsync(_db, id, now);
+        var nowTime = TimeOnly.FromDateTime(now);
+
+        var inUse = logins
+            .Select(l =>
+            {
+                var loginTime = TimeOnly.FromDateTime(l.LoginTime.AddHours(offsetHours));
+                // The session the student logged in for: same class, and the login falls in its window.
+                var session = sessions
+                    .Where(s => s.SectionId == l.SectionId
+                        && loginTime >= s.StartTime.AddMinutes(-AgentSessionEligibility.EarlyGraceMinutes)
+                        && loginTime < s.EndTime)
+                    .OrderBy(s => s.StartTime)
+                    .FirstOrDefault();
+                return (Login: l, Session: session);
+            })
+            .Where(x => x.Session is not null && nowTime < x.Session.EndTime)
+            .GroupBy(x => x.Login.WorkstationId)
+            .Select(g => g.OrderByDescending(x => x.Login.LoginTime).First())
+            .Select(x => new
+            {
+                x.Login.WorkstationId,
+                x.Login.Student,
+                StudentSchoolId = x.Login.SchoolId,
+                x.Login.SectionCode,
+                x.Login.SubjectCode,
+                LoginTime = DateTime.SpecifyKind(x.Login.LoginTime, DateTimeKind.Utc),
+                EndsAt = x.Session!.EndTime.ToString("HH:mm"),
+            })
+            .ToList();
+
+        return Ok(inUse);
+    }
+
     /// <summary>Lists the workstations registered in one lab (static data, no live status).</summary>
     [HttpGet("{id:int}/workstations")]
     public async Task<IActionResult> GetWorkstations(int id)
