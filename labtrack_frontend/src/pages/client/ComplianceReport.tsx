@@ -1,7 +1,10 @@
 import { Link } from "react-router-dom";
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Clock,
   Eye,
@@ -12,24 +15,42 @@ import {
   Layers,
   MapPin,
   Printer,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
   UserRound,
   X,
 } from "lucide-react";
 import { useRole } from "@/contexts/RoleContext";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
+import { Progress } from "@/components/ui/progress";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getAcademicYears, semesterName, type AcademicYear } from "@/api/academicYears";
 import { getCourseSections, getSectionUtilization, type CourseSectionSummary, type SectionUtilization } from "@/api/courseSections";
 import { getLaboratories, type LaboratorySummary } from "@/api/laboratories";
 import { downloadCsv } from "@/utils/csv";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
 import { snackbar } from "@/utils/snackbar";
 import "./compliance-report.css";
 
 type TermFilter = "all" | "1" | "2" | "sem";
 type Status = NonNullable<CourseSectionSummary["compliance"]>["status"];
+type StatusFilter = Status | "none";
 
 const STATUS_LABEL = { Compliant: "Compliant", AtRisk: "At risk", NonCompliant: "Non-compliant" } as const;
-const STATUS_DISPLAY: Record<Status, string> = { Compliant: "Compliant", AtRisk: "At Risk", NonCompliant: "Non-Compliant" };
+const STATUS_DISPLAY: Record<StatusFilter, string> = { Compliant: "Compliant", AtRisk: "At Risk", NonCompliant: "Non-Compliant", none: "No record" };
+const STATUS_OPTIONS = ["Compliant", "AtRisk", "NonCompliant", "none"] as const;
+const PAGE_SIZES = [10, 25, 50];
 const ALL = "all";
 const TERM_OPTIONS: { value: TermFilter; label: string }[] = [
   { value: "all", label: "All classes" },
@@ -42,11 +63,9 @@ const UTIL_HELP =
 
 /** confirmedHoursTotal ÷ requiredHours × 100. Null when required hours are missing, zero, or not a number. */
 function verifiedPercent(c: CourseSectionSummary["compliance"]) {
-  if (!c || !Number.isFinite(c.requiredHours) || c.requiredHours <= 0 || !Number.isFinite(c.confirmedHoursTotal)) return null;
-  return (c.confirmedHoursTotal / c.requiredHours) * 100;
+  return c ? hoursCompletionPercent(c.confirmedHoursTotal, c.requiredHours) : null;
 }
-const fmtPct = (p: number) => (p > 0 && p < 10 ? p.toFixed(1) : String(Math.round(p * 10) / 10));
-const clamp = (p: number) => Math.max(0, Math.min(100, p));
+const fmtPct = (p: number) => p > 0 && p < 10 ? `${p.toFixed(1)}%` : formatProgressPercent(p);
 
 export function ComplianceReportPage() {
   const { role } = useRole();
@@ -65,6 +84,13 @@ export function ComplianceReportPage() {
   const [labId, setLabId] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [search, setSearch] = useState("");
+  const [statuses, setStatuses] = useState<StatusFilter[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [printing, setPrinting] = useState(false);
+  const tableScroll = useRef<HTMLDivElement>(null);
+  const mobileList = useRef<HTMLDivElement>(null);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
@@ -75,6 +101,18 @@ export function ComplianceReportPage() {
     const update = () => setWide(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    // Expand the report synchronously before the browser snapshots the print layout.
+    const beforePrint = () => flushSync(() => setPrinting(true));
+    const afterPrint = () => setPrinting(false);
+    window.addEventListener("beforeprint", beforePrint);
+    window.addEventListener("afterprint", afterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", beforePrint);
+      window.removeEventListener("afterprint", afterPrint);
+    };
   }, []);
 
   useEffect(() => {
@@ -107,26 +145,30 @@ export function ComplianceReportPage() {
   const ay = years.find((y) => y.ayId === ayId);
   const labRoom = labs.find((l) => l.labId === labId)?.roomCode ?? "";
 
-  const rows = useMemo(
-    () => [...sections]
+  const query = search.trim().toLowerCase();
+  const matchingSections = useMemo(
+    () => sections
       .filter((s) => termFilter === "all" || (termFilter === "sem" ? s.termPart === null : String(s.termPart) === termFilter))
+      .filter((s) => !query || [s.sectionCode, `${s.subject.code} ${s.subject.title}`, s.faculty ?? "Unassigned"]
+        .some((value) => value.toLowerCase().includes(query)))
       .sort((a, b) => a.subject.code.localeCompare(b.subject.code) || a.sectionCode.localeCompare(b.sectionCode)),
-    [sections, termFilter],
+    [sections, termFilter, query],
   );
 
-  // Counts come straight from the backend's status on each loaded row.
-  const totals = useMemo(() => {
-    const withData = rows.filter((r) => r.compliance);
-    return {
-      classes: rows.length,
-      compliant: withData.filter((r) => r.compliance!.status === "Compliant").length,
-      atRisk: withData.filter((r) => r.compliance!.status === "AtRisk").length,
-      non: withData.filter((r) => r.compliance!.status === "NonCompliant").length,
-      noRecord: rows.length - withData.length,
-    };
-  }, [rows]);
-
-  const selected = selectedId === null ? null : rows.find((r) => r.sectionId === selectedId) ?? null;
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = { Compliant: 0, AtRisk: 0, NonCompliant: 0, none: 0 };
+    for (const section of matchingSections) counts[section.compliance?.status ?? "none"]++;
+    return counts;
+  }, [matchingSections]);
+  const rows = useMemo(() => statuses.length
+    ? matchingSections.filter((section) => statuses.includes(section.compliance?.status ?? "none"))
+    : matchingSections, [matchingSections, statuses]);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const firstRow = (currentPage - 1) * pageSize;
+  const pageRows = rows.slice(firstRow, firstRow + pageSize);
+  const hasFilters = !!query || statuses.length > 0;
+  const selected = pageRows.find((r) => r.sectionId === selectedId) ?? null;
 
   if (!allowed) {
     return (
@@ -162,6 +204,27 @@ export function ComplianceReportPage() {
     ); } catch (error) { snackbar.error(error instanceof Error ? error.message : "Could not prepare the compliance CSV."); }
   };
 
+  function changePage(nextPage: number) {
+    setPage(nextPage);
+    setSelectedId(null);
+    setReturnFocus(null);
+    if (tableScroll.current) tableScroll.current.scrollTop = 0;
+  }
+
+  function navigatePage(nextPage: number) {
+    changePage(nextPage);
+    const list = mobileList.current;
+    if (list && list.getBoundingClientRect().top < 0) {
+      list.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setStatuses([]);
+    changePage(1);
+  }
+
   function openSection(section: CourseSectionSummary, element: HTMLElement) {
     setReturnFocus(element);
     setSelectedId(section.sectionId);
@@ -186,6 +249,8 @@ export function ComplianceReportPage() {
       {/* Shown only on paper: what this printout covers. */}
       <div className="ched-print-only ched-print-meta">
         <strong>{periodLabel}</strong> · {labRoom || "All laboratories"} · {termLabel} · Printed {new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+        {statuses.length > 0 && <div>Status: {statuses.map((status) => STATUS_DISPLAY[status]).join(", ")}</div>}
+        {query && <div>Search: {search.trim()}</div>}
       </div>
 
       {/* Filters + actions */}
@@ -194,7 +259,7 @@ export function ComplianceReportPage() {
           <SearchableSelect
             ariaLabel="Laboratory"
             value={labId === "" ? ALL : String(labId)}
-            onValueChange={(v: string) => setLabId(v === ALL ? "" : Number(v))}
+            onValueChange={(v: string) => { setLabId(v === ALL ? "" : Number(v)); changePage(1); }}
             options={[{ value: ALL, label: "All laboratories" }, ...labs.map((l) => ({ value: String(l.labId), label: l.roomCode }))]}
             leadingIcon={<FlaskConical size={15} />}
             searchPlaceholder="Search laboratories…"
@@ -202,7 +267,7 @@ export function ComplianceReportPage() {
           <SearchableSelect
             ariaLabel="Classes"
             value={termFilter}
-            onValueChange={(v: string) => { setTermFilter(v as TermFilter); setSelectedId(null); }}
+            onValueChange={(v: string) => { setTermFilter(v as TermFilter); changePage(1); }}
             options={TERM_OPTIONS}
             leadingIcon={<Layers size={15} />}
             searchPlaceholder="Search…"
@@ -210,17 +275,17 @@ export function ComplianceReportPage() {
           <SearchableSelect
             ariaLabel="Academic period"
             value={ayId === "" ? "" : String(ayId)}
-            onValueChange={(v: string) => setAyId(v ? Number(v) : "")}
+            onValueChange={(v: string) => { setAyId(v ? Number(v) : ""); changePage(1); }}
             options={years.map((y) => ({ value: String(y.ayId), label: `${semesterName(y)}${y.isActive ? " (active)" : ""}` }))}
             leadingIcon={<CalendarDays size={15} />}
             searchPlaceholder="Search semesters…"
           />
         </div>
         <div className="ched-actions">
-          <button className="ched-btn" onClick={exportCsv} disabled={rows.length === 0}>
+          <button className="ched-btn" onClick={exportCsv} disabled={loading || rows.length === 0}>
             <FileSpreadsheet size={14} /> Export CSV
           </button>
-          <button className="ched-btn is-primary" onClick={() => window.print()}>
+          <button className="ched-btn is-primary" onClick={() => window.print()} disabled={loading}>
             <Printer size={14} /> Print
           </button>
         </div>
@@ -242,19 +307,60 @@ export function ComplianceReportPage() {
                 <div className="ched-overview-row">
                   <div className="ched-overview-title">
                     <h2 id="ched-overview-heading">
-                      <strong>{totals.classes}</strong> Course {totals.classes === 1 ? "Section" : "Sections"}
+                      <strong>{rows.length}</strong> Course {rows.length === 1 ? "Section" : "Sections"}
                     </h2>
                     <span className="ched-overview-scope">{periodLabel}{labRoom ? ` · ${labRoom}` : ""}{termFilter !== "all" ? ` · ${termLabel}` : ""}</span>
                   </div>
                   <ul className="ched-legend" aria-label="Compliance status counts">
-                    <li className="is-ok"><i />Compliant <b>{totals.compliant}</b></li>
-                    <li className="is-risk"><i />At Risk <b>{totals.atRisk}</b></li>
-                    <li className="is-non"><i />Non-Compliant <b>{totals.non}</b></li>
-                    {totals.noRecord > 0 && <li className="is-none"><i />No record <b>{totals.noRecord}</b></li>}
+                    {STATUS_OPTIONS.filter((status) => statuses.length
+                      ? statuses.includes(status)
+                      : status !== "none" || statusCounts.none > 0).map((status) => (
+                      <li key={status} className={`is-${status}`}><i />{STATUS_DISPLAY[status]} <b>{statusCounts[status]}</b></li>
+                    ))}
                   </ul>
                 </div>
               </>
             )}
+          </div>
+
+          <div className="ched-result-filters no-print ched-no-print" role="group" aria-label="Filter course sections">
+            <label className="ched-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search by class code, subject, or faculty"
+                placeholder="Search class, subject, or faculty…"
+                value={search}
+                onChange={(event) => { setSearch(event.target.value); changePage(1); }}
+              />
+            </label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="ched-status-filter">
+                  <SlidersHorizontal aria-hidden="true" /> Status
+                  {statuses.length > 0 && <span className="ched-filter-count" aria-label={`${statuses.length} selected`}>{statuses.length}</span>}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" sideOffset={6} className="ched-status-menu no-print ched-no-print">
+                <DropdownMenuLabel>Compliance status</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {STATUS_OPTIONS.map((status) => (
+                  <DropdownMenuCheckboxItem
+                    key={status}
+                    checked={statuses.includes(status)}
+                    onSelect={(event) => event.preventDefault()}
+                    onCheckedChange={(checked) => {
+                      setStatuses((current) => checked ? [...current, status] : current.filter((value) => value !== status));
+                      changePage(1);
+                    }}
+                  >
+                    {STATUS_DISPLAY[status]}
+                    <span className="ched-menu-count">{statusCounts[status]}</span>
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {hasFilters && <Button type="button" variant="ghost" size="sm" className="ched-clear-filters" onClick={clearFilters}><X aria-hidden="true" /> Clear filters</Button>}
           </div>
 
           {utilFailed && !sectionsFailed && (
@@ -278,17 +384,17 @@ export function ComplianceReportPage() {
               {Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden="true"><span /><span /><span /><span /></div>)}
             </div>
           ) : rows.length === 0 ? (
-            <div className="ched-state">
+            <div className="ched-state" role="status">
               <ShieldCheck size={28} />
-              <h3>No course sections to report</h3>
-              <p>
+              <h3>{hasFilters ? "No matching course sections" : "No course sections to report"}</h3>
+              {hasFilters ? <p>Try a different search or compliance status.</p> : <p>
                 {!ayId && !yearsFailed ? "No semester has been set up yet." : labRoom ? `No classes meet in ${labRoom} this semester.` : "No classes for this semester."}
                 {termFilter !== "all" && " Try showing all classes."}
-              </p>
+              </p>}
             </div>
           ) : (
             <div className={loading ? "ched-dim" : undefined}>
-              <div className="ched-table-scroll">
+              <div className="ched-table-scroll" ref={tableScroll}>
                 <table className="ched-table">
                   <caption className="sr-only">CHED compliance by course section: confirmed against required laboratory hours, utilization, and status</caption>
                   <thead>
@@ -307,7 +413,7 @@ export function ComplianceReportPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => {
+                    {(printing ? rows : pageRows).map((r) => {
                       const c = r.compliance;
                       const isSel = selectedId === r.sectionId;
                       return (
@@ -345,8 +451,8 @@ export function ComplianceReportPage() {
                 </table>
               </div>
 
-              <div className="ched-mobile-list no-print ched-no-print">
-                {rows.map((r) => {
+              <div className="ched-mobile-list no-print ched-no-print" ref={mobileList}>
+                {pageRows.map((r) => {
                   const c = r.compliance;
                   return (
                     <article key={r.sectionId} className={`ched-mobile-row ${selectedId === r.sectionId ? "is-selected" : ""}`}>
@@ -365,6 +471,35 @@ export function ComplianceReportPage() {
                     </article>
                   );
                 })}
+              </div>
+              <div className="ched-pagination no-print ched-no-print">
+                <p role="status">Showing {firstRow + 1}–{Math.min(firstRow + pageSize, rows.length)} of {rows.length} sections</p>
+                <div className="ched-page-controls">
+                  <div className="ched-page-size">
+                    <span id="ched-page-size-label">Rows per page</span>
+                    <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); navigatePage(1); }} disabled={loading}>
+                      <SelectTrigger aria-labelledby="ched-page-size-label"><SelectValue /></SelectTrigger>
+                      <SelectContent className="ched-size-menu no-print ched-no-print" align="end">
+                        {PAGE_SIZES.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Pagination aria-label="Course section pages" className="w-auto">
+                    <PaginationContent>
+                      <PaginationItem>
+                        <Button type="button" variant="outline" size="icon" aria-label="Previous page" disabled={loading || currentPage === 1} onClick={() => navigatePage(currentPage - 1)}>
+                          <ChevronLeft aria-hidden="true" />
+                        </Button>
+                      </PaginationItem>
+                      <PaginationItem className="ched-page-number">Page {currentPage} of {totalPages}</PaginationItem>
+                      <PaginationItem>
+                        <Button type="button" variant="outline" size="icon" aria-label="Next page" disabled={loading || currentPage === totalPages} onClick={() => navigatePage(currentPage + 1)}>
+                          <ChevronRight aria-hidden="true" />
+                        </Button>
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
               </div>
             </div>
           )}
@@ -398,18 +533,8 @@ function HoursCell({ compliance: c }: { compliance: CourseSectionSummary["compli
       <div className="ched-hours-value">
         <strong>{c.confirmedHoursTotal}</strong> / {c.requiredHours} h
       </div>
-      <ProgressBar pct={pct} />
-      <small>{pct === null ? "Required hours not set" : `${fmtPct(pct)}% completed`}</small>
-    </div>
-  );
-}
-
-/** Laboratory-hour completion. Same gold for every row: it shows hours, not compliance status. */
-function ProgressBar({ pct, large = false }: { pct: number | null; large?: boolean }) {
-  const width = pct === null || !Number.isFinite(pct) ? 0 : clamp(pct);
-  return (
-    <div className={`ched-bar${large ? " is-large" : ""}`} aria-hidden="true">
-      {width > 0 && <span style={{ width: `${width}%` }} />}
+      <Progress className="ched-bar" value={pct} label="Confirmed laboratory hours completion" />
+      <small>{pct === null ? "Required hours not set" : `${fmtPct(pct)} completed`}</small>
     </div>
   );
 }
@@ -499,9 +624,9 @@ function SectionInspector({
                 <strong>{c.confirmedHoursTotal}</strong>
                 <span>of {c.requiredHours} required hours confirmed</span>
               </p>
-              <ProgressBar pct={pct} large />
+              <Progress className="ched-bar is-large" value={pct} label="Confirmed laboratory hours completion" />
               <dl>
-                <div><dt>Completed</dt><dd>{pct === null ? "—" : `${fmtPct(pct)}%`}</dd></div>
+                <div><dt>Completed</dt><dd>{pct === null ? "—" : fmtPct(pct)}</dd></div>
                 <div><dt>Remaining required</dt><dd>{Math.max(0, c.requiredHours - c.confirmedHoursTotal)} hours</dd></div>
               </dl>
               <small className="ched-card-note">Remaining required hours are not the same as the projected deficit used for remedial recommendations (see At Risk).</small>

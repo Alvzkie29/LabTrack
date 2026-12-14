@@ -14,12 +14,14 @@ import { snackbar } from "@/utils/snackbar";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { ClassStatusCalendar } from "@/components/class-status/ClassStatusCalendar";
 import { MeetingInspector } from "@/components/class-status/MeetingInspector";
+import { MarkDayDialog } from "@/components/class-status/MarkDayDialog";
 import { addDays, calendarMeetings, fromIso, manilaToday, mondayOf, toIso, type CalendarMeeting } from "@/components/class-status/calendar-data";
 import "./class-status.css";
 
 const failure = (error: unknown, fallback: string) => error instanceof ApiError ? error.message : fallback;
 export function ClassStatusPage() {
   const { role } = useRole(); const { user } = useAuth(); const allowed = role === "Custodian" || role === "Administrator" || role === "LabAssistant";
+  const canMarkDay = role === "Custodian" || role === "Administrator"; // whole-day marks: not Lab Assistants
   const client = useQueryClient(); const prefix = ["class-status-calendar", user?.userId, role];
   const [selectedLab, setSelectedLab] = useState<number | null>(null); const [selectedPeriod, setSelectedPeriod] = useState<number | null>(null);
   const [weekStart, setWeekStart] = useState(""); const [view, setView] = useState<"week" | "day">("week"); const [day, setDay] = useState("");
@@ -101,7 +103,10 @@ export function ClassStatusPage() {
         <SearchableSelect ariaLabel="Class status laboratory" value={labId ? String(labId) : ""} onValueChange={value => setSelectedLab(Number(value))} disabled={!!busy || labsQuery.isPending || labsQuery.isError} placeholder={labsQuery.isPending ? "Loading laboratories…" : "Choose laboratory"} leadingIcon={<Building2 size={15} />} options={labs.map(l => ({ value: String(l.labId), label: l.name, description: l.roomCode }))} />
         <SearchableSelect ariaLabel="Class status academic period" value={ayId ? String(ayId) : ""} onValueChange={value => { setSelectedPeriod(Number(value)); setWeekStart(""); }} disabled={!!busy || yearsQuery.isPending || yearsQuery.isError} placeholder={yearsQuery.isPending ? "Loading academic periods…" : "Choose academic period"} options={years.map(y => ({ value: String(y.ayId), label: semesterName(y), description: y.isActive ? "Active academic period" : "Registered academic period" }))} />
         <SearchableSelect ariaLabel="Class status week" value={weekStart} onValueChange={setWeekStart} disabled={!!busy || !weeks.length} placeholder="Choose week" searchPlaceholder="Search term, week or dates…" options={weeks.map(w => ({ value: w.iso, label: `${w.term} · Week ${w.number}`, description: w.label }))} />
-        <button className="cs-primary cs-suggestions" onClick={() => void fillSuggestions()} disabled={!!busy || !week || weekQuery.isFetching || suggestionsLeft === 0}>{busy === "suggestions" ? <Loader2 size={15} className="cs-spin" /> : <Wand2 size={15} />}Use Suggestions{week && <span>{suggestionsLeft}</span>}</button>
+        <div className="cs-toolbar-actions">
+          {canMarkDay && ayId && <MarkDayDialog ayId={ayId} labs={labs} statuses={week?.statuses ?? []} defaultDate={day || today} defaultLabId={labId} disabled={!!busy || !week} onDone={() => client.invalidateQueries({ queryKey: prefix })} />}
+          <button className="cs-primary cs-suggestions" onClick={() => void fillSuggestions()} disabled={!!busy || !week || weekQuery.isFetching || suggestionsLeft === 0}>{busy === "suggestions" ? <Loader2 size={15} className="cs-spin" /> : <Wand2 size={15} />}Use Suggestions{week && <span>{suggestionsLeft}</span>}</button>
+        </div>
       </div>
       <div className="cs-week-toolbar">
         <div className="cs-week-title">

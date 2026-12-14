@@ -1420,3 +1420,114 @@
     transition: none !important;
   }
 }
+
+/* Toolbar buttons: Mark Whole Day (Custodian, Administrator) and Use Suggestions */
+.cs-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.cs-mark-day {
+  white-space: nowrap;
+  background: #fffdfa;
+  color: #800000;
+  border: 1px solid #e6dad0;
+}
+.cs-mode {
+  flex: 1;
+  min-height: 36px;
+  border: 1px solid #e6dad0;
+  border-radius: 9px;
+  font-size: 12px;
+  color: #866979;
+  background: #fffdfa;
+  cursor: pointer;
+}
+.cs-mode.is-active {
+  background: #800000;
+  border-color: #800000;
+  color: #f4c430;
+}
+@media (max-width: 760px) {
+  .cs-toolbar-actions {
+    grid-column: 1/-1;
+  }
+  .cs-toolbar-actions > button {
+    flex: 1;
+  }
+}
+
+/* A day closed for every class (Term Break, Holiday...): one merged block, like the office's sheet. */
+.cs-day-closure {
+  position: absolute;
+  inset: 4px;
+  z-index: 0;
+  padding: 16px 12px;
+  text-align: center;
+  border: 1px solid #e3cfc4;
+  border-radius: 10px;
+  background: repeating-linear-gradient(135deg, #fbf3ee 0 12px, #f7ebe4 12px 24px);
+  color: #800000;
+}
+.cs-day-closure-label {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.cs-day-closure-label > strong {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+.cs-day-closure-note {
+  font-size: 12px;
+  color: #6f4a4a;
+}
+.cs-day-closure-count {
+  font-size: 11px;
+  color: #866979;
+}
+.cs-day-closure-label > button,
+.cs-closure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid #e3cfc4;
+  border-radius: 999px;
+  background: #fffdfa;
+  color: #800000;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cs-closure-toggle {
+  margin-top: 0;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+.cs-day-closure-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e3cfc4;
+  border-radius: 10px;
+  background: #fbf3ee;
+  color: #800000;
+  font-size: 12px;
+}
+.cs-day-closure-banner > strong {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.cs-day-closure-banner > span {
+  color: #6f4a4a;
+}

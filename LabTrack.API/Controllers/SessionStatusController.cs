@@ -8,6 +8,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LabTrack.Api.Controllers;
 
+/// <summary>Marks or clears one status for every class meeting on one date.</summary>
+public class MarkDayStatusDto
+{
+    public int AyId { get; set; }
+    public DateOnly Date { get; set; }
+    /// <summary>One laboratory, or null for every laboratory.</summary>
+    public int? LabId { get; set; }
+    /// <summary>The status to mark, or, with Clear, the status to remove.</summary>
+    public string Status { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    /// <summary>True removes this status from that day instead of marking it.</summary>
+    public bool Clear { get; set; }
+}
+
 public class MarkSessionStatusDto
 {
     public int SectionId { get; set; }
@@ -250,6 +264,124 @@ public class SessionStatusController : ControllerBase
         await _db.SaveChangesAsync();
 
         return Ok(new { Status = status.Length == 0 ? null : status, Note = note });
+    }
+
+    /// <summary>
+    /// Marks one status (Term Break, Holiday, Class Suspension...) for every class meeting on one
+    /// date, in one laboratory or all of them, like the merged day column of the office's sheet.
+    /// Meetings already confirmed that day are skipped: their status comes from the confirmation.
+    /// With Clear, removes that status from the day again; other marks are left alone.
+    /// </summary>
+    [HttpPost("day")]
+    [Authorize(Roles = "Custodian,Administrator")]
+    public async Task<IActionResult> MarkDay(MarkDayStatusDto dto)
+    {
+        var userId = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (userId is null) return Unauthorized();
+
+        var status = (dto.Status ?? string.Empty).Trim();
+        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        if (!SessionStatuses.Manual.Contains(status))
+            return BadRequest(new { message = $"Status must be one of: {string.Join(", ", SessionStatuses.Manual)}." });
+        if (!dto.Clear && status == SessionStatuses.Others && note is null)
+            return BadRequest(new { message = "Please describe the reason when choosing Others." });
+        if (note is { Length: > 300 })
+            return BadRequest(new { message = "The note can be at most 300 characters." });
+        if (!await _db.AcademicYears.AnyAsync(a => a.AyId == dto.AyId)) return NotFound(new { message = "Academic period not found." });
+        string? labName = null;
+        if (dto.LabId is int labId)
+        {
+            var lab = await _db.Laboratories.FindAsync(labId);
+            if (lab is null) return NotFound(new { message = "Laboratory not found." });
+            labName = lab.RoomCode;
+        }
+
+        var date = dto.Date;
+        var weekday = date.DayOfWeek.ToString();
+
+        // Every class with a regular lab meeting that day (in its own term) or a make-up class that day.
+        var sections = await _db.CourseSections
+            .Include(c => c.Schedules)
+            .Include(c => c.AcademicYear)
+            .Where(c => c.AyId == dto.AyId && (
+                c.Schedules.Any(m => m.DayOfWeek == weekday && (dto.LabId == null || m.LabId == dto.LabId))
+                || c.MakeUpClasses.Any(m => m.Date == date && (dto.LabId == null || m.LabId == dto.LabId))))
+            .ToListAsync();
+        var makeUpIds = await _db.MakeUpClasses
+            .Where(m => m.Date == date && (dto.LabId == null || m.LabId == dto.LabId))
+            .Select(m => m.SectionId)
+            .ToListAsync();
+        var meeting = sections
+            .Where(c => makeUpIds.Contains(c.SectionId) || c.RunsOn(date))
+            .Select(c => c.SectionId)
+            .ToList();
+
+        var dateDt = date.ToDateTime(TimeOnly.MinValue);
+        var confirmed = (await _db.SessionConfirmations
+                .Where(sc => meeting.Contains(sc.SectionId) && sc.SessionDate == dateDt)
+                .Select(sc => sc.SectionId)
+                .ToListAsync())
+            .ToHashSet();
+        var confirmedCodes = sections.Where(c => confirmed.Contains(c.SectionId)).Select(c => c.SectionCode).OrderBy(c => c).ToList();
+        var targets = meeting.Where(id => !confirmed.Contains(id)).ToList();
+
+        var existing = await _db.SessionStatuses
+            .Where(s => targets.Contains(s.SectionId) && s.SessionDate == date)
+            .ToListAsync();
+
+        int marked = 0, replaced = 0, cleared = 0;
+        if (dto.Clear)
+        {
+            var remove = existing.Where(s => s.Status == status).ToList();
+            _db.SessionStatuses.RemoveRange(remove);
+            cleared = remove.Count;
+        }
+        else
+        {
+            foreach (var sectionId in targets)
+            {
+                var mark = existing.FirstOrDefault(s => s.SectionId == sectionId);
+                if (mark is null)
+                {
+                    _db.SessionStatuses.Add(new SessionStatus
+                    {
+                        SectionId = sectionId, SessionDate = date, Status = status, Note = note, UpdatedBy = userId
+                    });
+                    marked++;
+                }
+                else if (mark.Status != status || mark.Note != note)
+                {
+                    mark.Status = status;
+                    mark.Note = note;
+                    mark.UpdatedBy = userId;
+                    mark.UpdatedAt = DateTime.UtcNow;
+                    replaced++;
+                }
+            }
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = userId,
+            Action = dto.Clear ? "SessionStatusDayCleared" : "SessionStatusDayMarked",
+            EntityType = nameof(SessionStatus),
+            EntityId = $"{date:yyyy-MM-dd}/{labName ?? "all labs"}",
+            Details = $"Date={date:yyyy-MM-dd}, Laboratory={labName ?? "All"}, Status={status}"
+                      + (dto.Clear ? $", Cleared={cleared}" : $", Marked={marked}, Replaced={replaced}")
+                      + $", SkippedConfirmed={confirmedCodes.Count}"
+                      + (note is null || dto.Clear ? "" : $", Note={note}"),
+            IpAddress = this.CallerIp(),
+        });
+        await _db.SaveChangesAsync();
+
+        return Ok(new
+        {
+            Meetings = meeting.Count,
+            Marked = marked,
+            Replaced = replaced,
+            Cleared = cleared,
+            SkippedConfirmed = confirmedCodes
+        });
     }
 }
 

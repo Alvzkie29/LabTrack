@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, CircleAlert, Eye, EyeOff, KeyRound, Loader2, Lock, Plus, Power, RefreshCw, Search, ShieldCheck,
+  AlertTriangle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Eye, EyeOff, KeyRound, Loader2, Lock, Plus, Power, RefreshCw, Search, ShieldCheck,
   UserPlus, UserRoundX, Users, X,
 } from "lucide-react";
 import { useRole, ROLES, type Role } from "@/contexts/RoleContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { getUsers, updateUserStatus, adminCreateUser, resetUserPin, type UserListItem } from "@/api/users";
+import { getUsers, updateUserStatus, adminCreateUser, resetUserPin, type UserListItem, type UserPage } from "@/api/users";
 import { ApiError } from "@/api/client";
 import { snackbar } from "@/utils/snackbar";
 import "./users.css";
 
 type StatusFilter = "all" | "active" | "disabled";
+
+/** Accounts per page. The server sends one page at a time instead of every account. */
+const PAGE_SIZE = 25;
 
 const ROLE_LABEL: Record<string, string> = {
   Administrator: "Administrator",
@@ -45,7 +48,9 @@ export function UsersPage() {
   const { user: me } = useAuth();
   const allowed = role === "Administrator";
 
-  const [users, setUsers] = useState<UserListItem[]>([]);
+  const [data, setData] = useState<UserPage | null>(null);
+  const [page, setPage] = useState(1);
+  const users = data?.items ?? [];
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [roleFilter, setRoleFilter] = useState<Role | "All">("All");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -57,30 +62,44 @@ export function UsersPage() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const loadUsers = () =>
-    getUsers()
-      .then((u) => { setUsers(u); setLoadState("ready"); })
-      .catch(() => setLoadState((s) => (s === "ready" ? "ready" : "error")));
+  // The search waits for a pause in typing, so the server is not asked on every key.
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  // A new filter starts again at page 1.
+  useEffect(() => { setPage(1); }, [query, roleFilter, statusFilter]);
+
+  const request = useRef(0);
+  const loadUsers = () => {
+    const id = ++request.current;
+    return getUsers({ page, pageSize: PAGE_SIZE, role: roleFilter, status: statusFilter, search: query })
+      .then((p) => {
+        if (id !== request.current) return; // an older request answered after a newer one
+        // A page past the end (after a filter or a disable) moves back to the last page.
+        const last = Math.max(1, Math.ceil(p.total / PAGE_SIZE));
+        if (page > last) { setPage(last); return; }
+        setData(p); setLoadState("ready");
+      })
+      .catch(() => { if (id === request.current) setLoadState((s) => (s === "ready" ? "ready" : "error")); });
+  };
 
   useEffect(() => {
     if (allowed) loadUsers();
-  }, [allowed]);
+  }, [allowed, page, query, roleFilter, statusFilter]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { All: users.length };
+    const c: Record<string, number> = { All: 0 };
     for (const r of ROLES) c[r] = 0;
-    for (const u of users) c[u.role] = (c[u.role] ?? 0) + 1;
-    return c;
-  }, [users]);
-  const activeCount = useMemo(() => users.filter((u) => u.isActive).length, [users]);
-
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return users.filter((u) =>
-      (roleFilter === "All" || u.role === roleFilter) &&
-      (statusFilter === "all" || (statusFilter === "active" ? u.isActive : !u.isActive)) &&
-      (!q || u.fullName.toLowerCase().includes(q) || u.schoolId.toLowerCase().includes(q)));
-  }, [users, roleFilter, statusFilter, search]);
+    return { ...c, ...(data?.roleCounts ?? {}) };
+  }, [data]);
+  const totalAccounts = data?.allAccounts ?? 0;
+  const activeCount = data?.activeAccounts ?? 0;
+  const statusCounts = data?.statusCounts ?? { all: 0, active: 0, disabled: 0 };
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const visible = users;
 
   if (!allowed) {
     return (
@@ -100,7 +119,7 @@ export function UsersPage() {
     setBusyId(user.id); setDialogError(null);
     try {
       await updateUserStatus(user.id, active);
-      setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, isActive: active } : u)));
+      loadUsers(); // counts and the status filter may change
       snackbar.success(active ? `${user.fullName} can sign in again.` : `${user.fullName} is disabled. Their records are kept.`);
       setConfirm(null);
     } catch (err) {
@@ -123,7 +142,7 @@ export function UsersPage() {
           <p className="ua-eyebrow">ADMINISTRATION / USER ACCOUNTS</p>
           <div className="ua-heading-title">
             <h1>User Accounts</h1>
-            {loadState === "ready" && <span className="ua-count">{users.length} {users.length === 1 ? "account" : "accounts"} · {activeCount} active</span>}
+            {loadState === "ready" && <span className="ua-count">{totalAccounts} {totalAccounts === 1 ? "account" : "accounts"} · {activeCount} active</span>}
           </div>
           <p>Create, disable, or view any account. Disabling keeps historical attendance and confirmation records intact.</p>
         </div>
@@ -143,7 +162,7 @@ export function UsersPage() {
           <div className="ua-seg" role="group" aria-label="Status">
             {([["all", "All"], ["active", "Active"], ["disabled", "Disabled"]] as [StatusFilter, string][]).map(([v, l]) => (
               <button key={v} type="button" aria-pressed={statusFilter === v} className={statusFilter === v ? "is-on" : ""} onClick={() => setStatusFilter(v)}>
-                {l} <span>{v === "all" ? users.length : v === "active" ? activeCount : users.length - activeCount}</span>
+                {l} <span>{statusCounts[v]}</span>
               </button>
             ))}
           </div>
@@ -169,7 +188,7 @@ export function UsersPage() {
             <p>This is a connection or server problem, not an empty list.</p>
             <button type="button" className="ua-btn" onClick={() => { setLoadState("loading"); loadUsers(); }}><RefreshCw size={14} /> Try again</button>
           </div>
-        ) : users.length === 0 ? (
+        ) : totalAccounts === 0 ? (
           <div className="ua-state">
             <span className="ua-state-icon"><Users size={24} /></span>
             <h3>No accounts yet</h3>
@@ -243,9 +262,23 @@ export function UsersPage() {
             </table>
           </div>
         )}
-        {loadState === "ready" && users.length > 0 && (
+        {loadState === "ready" && total > PAGE_SIZE && (
+          <nav className="ua-pager" aria-label="Account pages">
+            <span>
+              {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+            </span>
+            <div>
+              <button type="button" className="ua-btn is-sm" disabled={page <= 1} onClick={() => setPage(1)} aria-label="First page"><ChevronsLeft size={14} /></button>
+              <button type="button" className="ua-btn is-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Previous page"><ChevronLeft size={14} /> Previous</button>
+              <span className="ua-pager-page">Page {page} of {pages}</span>
+              <button type="button" className="ua-btn is-sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Next page">Next <ChevronRight size={14} /></button>
+              <button type="button" className="ua-btn is-sm" disabled={page >= pages} onClick={() => setPage(pages)} aria-label="Last page"><ChevronsRight size={14} /></button>
+            </div>
+          </nav>
+        )}
+        {loadState === "ready" && totalAccounts > 0 && (
           <footer className="ua-card-foot">
-            <ShieldCheck size={12} /> Showing {visible.length} of {users.length}. Disabled accounts can't sign in; their attendance, confirmations and audit history stay on record.
+            <ShieldCheck size={12} /> {total} matching {total === 1 ? "account" : "accounts"}, {PAGE_SIZE} per page. Disabled accounts can't sign in; their attendance, confirmations and audit history stay on record.
           </footer>
         )}
       </section>

@@ -977,3 +977,19 @@
 
 /* Reset PIN sits beside Disable */
 .ua-actions > .ua-btn + .ua-btn, .ua-actions > .ua-btn + .ua-self-note { margin-left: 6px; }
+
+/* Pages of accounts */
+.ua-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 18px;
+  border-top: 1px solid var(--ua-line);
+  font-size: 12px;
+  color: #6f5d64;
+}
+.ua-pager > div { display: flex; align-items: center; gap: 6px; }
+.ua-pager-page { padding: 0 6px; font-variant-numeric: tabular-nums; }
+.ua-pager .ua-btn:disabled { opacity: .45; cursor: default; }

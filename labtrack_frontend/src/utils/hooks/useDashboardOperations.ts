@@ -192,10 +192,10 @@ export function useDashboardOperations(selectedLabId: number | null) {
 
   const assessed = scopedSections.filter((section) => section.compliance !== null);
   // Match DashboardSummary's established average, with each section capped at 100%.
-  const averagePercent = sectionsReady && assessed.length ? Math.round(assessed.reduce((sum, section) => sum
-    + Math.min(1, section.compliance!.confirmedHoursTotal / Math.max(1, section.compliance!.requiredHours)), 0) / assessed.length * 100) : null;
+  const averageCompletion = sectionsReady && assessed.length ? assessed.reduce((sum, section) => sum
+    + Math.min(1, section.compliance!.confirmedHoursTotal / Math.max(1, section.compliance!.requiredHours)), 0) / assessed.length * 100 : null;
   const compliance = {
-    averagePercent,
+    averageCompletion,
     compliant: assessed.filter((section) => section.compliance!.status === "Compliant").length,
     atRisk: assessed.filter((section) => section.compliance!.status === "AtRisk").length,
     nonCompliant: assessed.filter((section) => section.compliance!.status === "NonCompliant").length,

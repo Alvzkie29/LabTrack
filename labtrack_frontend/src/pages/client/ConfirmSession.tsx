@@ -16,6 +16,8 @@ import { ApiError } from "@/api/client";
 import { snackbar } from "@/utils/snackbar";
 
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Progress } from "@/components/ui/progress";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
 import "./confirm-session.css";
 
 const MAROON = "#800000";
@@ -237,6 +239,8 @@ export function ConfirmSessionsPage() {
     });
 
   const ready = !!detail && !!attendance && !loading && !initialLoading && !initialError && sectionKnown && appliedNavigation === navigationKey && !!sessionDate;
+  const hours = detail?.compliance;
+  const completion = hours ? hoursCompletionPercent(hours.confirmedHoursTotal, hours.requiredHours) : null;
   const query = search.trim().toLowerCase();
   const matches = (r: { name: string; schoolId: string }) => `${r.name} ${r.schoolId}`.toLowerCase().includes(query);
   const visibleCount = attendance ? (attendanceTab === "present" ? attendance.present : attendanceTab === "absent" ? attendance.absent : attendance.notOnRoster).filter(matches).length : 0;
@@ -348,11 +352,12 @@ export function ConfirmSessionsPage() {
               {(detail.makeUps ?? []).filter((m) => m.date.slice(0, 10) === sessionDate).map((m) => <p key={m.makeUpId} className="confirm-makeup">Make-up class: {timeLabel(m.startTime)}–{timeLabel(m.endTime)} · {m.roomCode}</p>)}
               <div className="confirm-hours">
                 <span>Confirmed laboratory hours</span>
-                <strong>{detail.compliance ? `${detail.compliance.confirmedHoursTotal} / ${detail.compliance.requiredHours} hrs` : "Not assessed"}</strong>
+                <strong>
+                  {hours ? `${hours.confirmedHoursTotal} / ${hours.requiredHours} hrs` : "Not assessed"}
+                  {completion !== null && ` · ${formatProgressPercent(completion)}`}
+                </strong>
               </div>
-              <div className="confirm-progress" aria-hidden="true">
-                <span style={{ width: `${detail.compliance && detail.compliance.requiredHours > 0 ? Math.max(0, Math.min(100, detail.compliance.confirmedHoursTotal / detail.compliance.requiredHours * 100)) : 0}%` }} />
-              </div>
+              <Progress value={completion} label="Confirmed laboratory hours completion" />
             </div>
             <div className="confirm-attendance-tools">
               <nav aria-label="Attendance view">{([['present', 'Present', attendance.presentCount], ['absent', 'Absent', attendance.absentCount], ['other', 'Not on roster', attendance.notOnRoster.length]] as const).map(([value, label, count]) => <button key={value} aria-pressed={attendanceTab === value} className={attendanceTab === value ? "is-active" : ""} onClick={() => setAttendanceTab(value)}>{label}<span>{count}</span>

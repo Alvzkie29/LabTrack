@@ -11,9 +11,24 @@ export interface UserListItem {
   lastActive: string | null;
 }
 
-export function getUsers(role?: Role) {
-  const qs = role ? `?role=${role}` : "";
-  return apiRequest<UserListItem[]>(`/api/users${qs}`);
+export interface UserPage {
+  items: UserListItem[];
+  total: number;          // accounts matching the filters, across all pages
+  page: number;
+  pageSize: number;
+  allAccounts: number;
+  activeAccounts: number;
+  roleCounts: Record<string, number>;   // with the search and status applied; "All" is their sum
+  statusCounts: { all: number; active: number; disabled: number }; // with the search and role applied
+}
+
+/** One page of accounts, filtered and sorted on the server. */
+export function getUsers(params: { page: number; pageSize: number; role?: Role | "All"; status?: "all" | "active" | "disabled"; search?: string }) {
+  const q = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+  if (params.role && params.role !== "All") q.set("role", params.role);
+  if (params.status && params.status !== "all") q.set("status", params.status);
+  if (params.search?.trim()) q.set("search", params.search.trim());
+  return apiRequest<UserPage>(`/api/users?${q}`);
 }
 
 export function updateUserStatus(id: string, isActive: boolean) {

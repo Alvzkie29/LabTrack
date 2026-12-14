@@ -48,3 +48,20 @@ export function getStatusWeek(labId: number, ayId: number, weekStart: string) {
 export function markStatus(payload: { sectionId: number; sessionDate: string; status: string; note?: string }) {
   return apiRequest<{ status: string | null; note: string | null }>("/api/sessionstatus", { method: "PUT", body: payload });
 }
+
+export interface DayStatusResult {
+  meetings: number; // class meetings on that day
+  marked: number;
+  replaced: number; // had another manual status, now this one
+  cleared: number;
+  skippedConfirmed: string[]; // class codes confirmed that day, left as they are
+}
+
+/**
+ * Custodian and Administrator only: mark one status (Term Break, Holiday...) for every class
+ * meeting on one date, in one laboratory or all of them (labId null). clear removes that status
+ * from the day again.
+ */
+export function markDayStatus(payload: { ayId: number; date: string; labId: number | null; status: string; note?: string; clear?: boolean }) {
+  return apiRequest<DayStatusResult>("/api/sessionstatus/day", { method: "POST", body: payload });
+}

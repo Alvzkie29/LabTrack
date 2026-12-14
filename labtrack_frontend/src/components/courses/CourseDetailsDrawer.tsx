@@ -8,6 +8,7 @@ import { getCourseSection, type CourseSectionSummary } from "@/api/courseSection
 import { apiRequest } from "@/api/client";
 import type { RemedialRecommendationRow } from "@/api/remedial";
 import { CourseProgress, CourseStatusBadge, courseProgress, hoursLabel } from "./CourseProgress";
+import { formatProgressPercent } from "@/utils/progress";
 
 type SectionRecommendation = Pick<RemedialRecommendationRow, "recommendationId" | "hourDeficit" | "additionalSessionsNeeded" | "generatedAt"> & { sectionId: number };
 const timeLabel = (time: string) => { const [hour, minute] = time.split(":").map(Number); return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`; };
@@ -40,7 +41,7 @@ function CourseDetails({ section }: { section: CourseSectionSummary }) {
     {query.isPending && <p className="course-detail-loading" role="status"><RefreshCw size={13} className="course-spin" />Loading section details…</p>}
     {query.isError && <div className="course-inline-error" role="alert"><p>Additional section details could not be loaded. The listed section summary remains available.</p><button type="button" onClick={() => void query.refetch()}>Retry details</button></div>}
     <section className="course-hours-panel" aria-labelledby="course-hours-heading"><h4 id="course-hours-heading">Verified laboratory hours</h4><CourseProgress compliance={compliance} knownRequired={detail?.subject.requiredHours} showHours />
-      <dl><div><dt>Required hours</dt><dd>{hoursLabel(progress.required)}</dd></div><div><dt>Confirmed hours</dt><dd>{hoursLabel(progress.confirmed)}</dd></div><div><dt>Remaining hours</dt><dd>{hoursLabel(progress.remaining)}</dd></div><div><dt>Completion</dt><dd>{progress.percent === null ? "—" : `${progress.percent}%`}</dd></div></dl>
+      <dl><div><dt>Required hours</dt><dd>{hoursLabel(progress.required)}</dd></div><div><dt>Confirmed hours</dt><dd>{hoursLabel(progress.confirmed)}</dd></div><div><dt>Remaining hours</dt><dd>{hoursLabel(progress.remaining)}</dd></div><div><dt>Completion</dt><dd>{progress.completion === null ? "—" : formatProgressPercent(Math.max(0, progress.completion))}</dd></div></dl>
       {!compliance && <p className="course-detail-note">No compliance record has been supplied. Confirmed hours and status are not assumed.</p>}
     </section>
     <section className="course-context-section"><h4><UserRound size={15} />Academic context</h4><dl className="course-context-facts"><div><dt>Section</dt><dd>{section.sectionCode}</dd></div><div><dt>Assigned faculty</dt><dd className={!faculty ? "course-unassigned" : ""}>{faculty ?? "Not assigned"}</dd></div><div><dt>Academic year</dt><dd>{detail?.academicYear.label ?? section.academicYear}</dd></div><div><dt>Term</dt><dd>{section.term}</dd></div></dl></section>

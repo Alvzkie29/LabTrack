@@ -5,7 +5,9 @@ import {
   Gauge, Monitor, ShieldAlert, ShieldCheck, Video,
 } from "lucide-react";
 import { canAccess, type Role } from "@/contexts/RoleContext";
+import { Progress } from "@/components/ui/progress";
 import type { DashboardOperations } from "@/utils/hooks/useDashboardOperations";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
 import { pendingConfirmationsPath } from "@/utils/sessionConfirmationLink";
 
 /**
@@ -237,6 +239,7 @@ function SessionsCard({ data, role }: { data: DashboardOperations; role: Role })
 function ComplianceCard({ data, role }: { data: DashboardOperations; role: Role }) {
   const [view, setView] = useState<"behind" | "flagged">("behind");
   const { compliance } = data;
+  const averageLabel = compliance.averageCompletion === null ? null : formatProgressPercent(compliance.averageCompletion, 0);
   const total = data.scopedSections.length;
   const segments = [
     { key: "ok", label: "Compliant", value: compliance.compliant },
@@ -275,12 +278,10 @@ function ComplianceCard({ data, role }: { data: DashboardOperations; role: Role 
             <div className="analytics-completion">
               <div className="analytics-secondary-head">
                 <span>Average confirmed-hours completion</span>
-                <strong>{fmt(compliance.averagePercent, "%")}</strong>
+                <strong>{averageLabel ?? "—"}</strong>
               </div>
-              <div className="analytics-thin gold" role="meter" aria-label="Average confirmed-hours completion" aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={compliance.averagePercent ?? undefined} aria-valuetext={compliance.averagePercent === null ? "No assessed sections" : `${compliance.averagePercent}% completed`}>
-                <span style={{ width: `${compliance.averagePercent ?? 0}%` }} />
-              </div>
+              <Progress className="analytics-progress" value={compliance.averageCompletion} label="Average confirmed-hours completion"
+                valueText={averageLabel === null ? "No assessed sections" : `${averageLabel} completed`} />
             </div>
           </div>
 
@@ -309,17 +310,14 @@ function ComplianceCard({ data, role }: { data: DashboardOperations; role: Role 
             <ul className="analytics-sections">
               {shown.map((section) => {
                 const c = section.compliance!;
-                const pct = Math.round((completionOf(section) ?? 0) * 100);
+                const pct = hoursCompletionPercent(c.confirmedHoursTotal, c.requiredHours);
                 const status = STATUS[c.status] ?? { label: c.status, tone: "none" };
                 return (
                   <li key={section.sectionId}>
                     <div className="analytics-section-name"><strong>{section.sectionCode}</strong><span title={section.subject.title}>{section.subject.title}</span></div>
                     <div className="analytics-section-bar">
-                      <div className="analytics-thin gold" role="meter" aria-label={`${section.sectionCode} confirmed hours`} aria-valuemin={0} aria-valuemax={100}
-                        aria-valuenow={pct} aria-valuetext={`${c.confirmedHoursTotal} of ${c.requiredHours} required hours confirmed`}>
-                        <span style={{ width: `${pct}%` }} />
-                      </div>
-                      <small>{Math.round(c.confirmedHoursTotal * 10) / 10} / {c.requiredHours} h</small>
+                      <Progress className="analytics-progress" value={pct} label={`${section.sectionCode} confirmed hours`} />
+                      <small>{Math.round(c.confirmedHoursTotal * 10) / 10} / {c.requiredHours} h{pct !== null && ` · ${formatProgressPercent(pct)}`}</small>
                     </div>
                     <span className={`analytics-status is-${status.tone}`}>{status.label}</span>
                   </li>
@@ -330,7 +328,7 @@ function ComplianceCard({ data, role }: { data: DashboardOperations; role: Role 
           {rows.length > shown.length && <p className="analytics-more">+{rows.length - shown.length} more in the compliance report</p>}
         </>
       )}
-      <p className="analytics-footnote">Status comes from the backend classification; the gold bars show confirmed hours only.</p>
+      <p className="analytics-footnote">Bars show the percentage of required hours confirmed for each section.</p>
     </section>
   );
 }

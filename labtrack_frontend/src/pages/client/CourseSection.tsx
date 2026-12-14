@@ -5,10 +5,12 @@ import { ArrowLeft, BookOpen, CalendarDays, CheckCircle2, ChevronLeft, ChevronRi
 import { useAuth } from "@/contexts/AuthContext";
 import { useRole, canAccess } from "@/contexts/RoleContext";
 import { Restricted } from "@/components/Restricted";
+import { Progress } from "@/components/ui/progress";
 import { getCourseRoster, getCourseSection } from "@/api/courseSections";
 import { getSectionAttendance } from "@/api/attendance";
 import { ApiError } from "@/api/client";
 import { courseProgress, courseStatusLabels, hoursLabel } from "@/components/courses/CourseProgress";
+import { formatProgressPercent } from "@/utils/progress";
 import "./course-section.css";
 
 const PAGE_SIZE = 20;
@@ -76,7 +78,7 @@ export function CourseDetailPage() {
   const attendance = attendanceQuery.data;
   const hasMeetings = !!attendance?.section.meetings.length;
   const metrics = [
-    { icon: Clock3, label: "Confirmed laboratory hours", value: `${hoursLabel(progress.confirmed)} / ${hoursLabel(progress.required)} h`, note: progress.percent === null ? "Awaiting a compliance record" : `${progress.percent}% of required hours complete`, showProgress: true },
+    { icon: Clock3, label: "Confirmed laboratory hours", value: `${hoursLabel(progress.confirmed)} / ${hoursLabel(progress.required)} h`, note: progress.completion === null ? "Awaiting a compliance record" : `${formatProgressPercent(Math.max(0, progress.completion))} of required hours complete`, showProgress: true },
     { icon: BookOpen, label: "Hours remaining", value: `${hoursLabel(progress.remaining)} h`, note: "Based on confirmed sessions" },
     { icon: Users, label: "Students enrolled", value: rosterQuery.isSuccess ? String(roster.length) : "—", note: rosterQuery.isPending ? "Loading class list…" : rosterQuery.isError ? "Class list unavailable" : "Students on this section’s roster" },
     { icon: CheckCircle2, label: "Finalized sessions", value: String(section.sessionConfirmations.filter((session) => session.finalConfirmedAt).length), note: "With final confirmation recorded" },
@@ -89,7 +91,19 @@ export function CourseDetailPage() {
       <button type="button" className="section-button" disabled={isRefreshing} onClick={() => void queryClient.invalidateQueries({ queryKey: prefix })}><RefreshCw size={16} aria-hidden="true" />{isRefreshing ? "Refreshing…" : "Refresh"}</button>
       <button type="button" className="section-button primary" onClick={() => window.print()}><FileText size={16} aria-hidden="true" />Print report</button>
     </div></header>
-    <section className="section-metrics" aria-label="Section summary">{metrics.map(({ icon: Icon, label, value, note, showProgress }) => <article className="section-metric" key={label}><Icon size={20} aria-hidden="true" /><div><span>{label}</span><strong>{value}</strong><small>{note}</small>{showProgress && progress.percent !== null && <div className="section-progress" role="progressbar" aria-label="Confirmed hours completion" aria-valuenow={progress.barPercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress.barPercent}%` }} /></div>}</div></article>)}</section>
+    <section className="section-metrics" aria-label="Section summary">
+      {metrics.map(({ icon: Icon, label, value, note, showProgress }) => (
+        <article className="section-metric" key={label}>
+          <Icon size={20} aria-hidden="true" />
+          <div>
+            <span>{label}</span><strong>{value}</strong><small>{note}</small>
+            {showProgress && progress.completion !== null && (
+              <Progress className="section-progress" value={progress.completion} label="Confirmed hours completion" />
+            )}
+          </div>
+        </article>
+      ))}
+    </section>
     {!section.compliance && <p className="section-note">No compliance record is available yet. Required hours come from the subject; confirmed hours and compliance status are not assumed.</p>}
 
     <div className="section-detail-grid">

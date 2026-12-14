@@ -11,6 +11,29 @@ import { CsvPreview } from "@/components/imports/CsvPreview";
 import "./imports.css";
 
 type ImportKind = "schedule" | "roster";
+
+const DAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** "13:30:00" to "1:30 PM". */
+function clock(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/**
+ * The line under each class in the class list picker, as in
+ * "Data Analytics · CL5 · Mon, Wed 8:00 AM–10:00 AM · No faculty yet".
+ * The picker's search matches this line too, so typing "CL5" or "Mon" narrows the list.
+ */
+function sectionDescription(s: CourseSectionSummary) {
+  const slots = new Map<string, string[]>();
+  for (const m of [...s.meetings].sort((a, b) => DAY_ORDER.indexOf(a.dayOfWeek) - DAY_ORDER.indexOf(b.dayOfWeek))) {
+    const key = `${m.laboratory.roomCode} · |${clock(m.startTime)}–${clock(m.endTime)}`;
+    slots.set(key, [...(slots.get(key) ?? []), m.dayOfWeek.slice(0, 3)]);
+  }
+  const when = [...slots].map(([key, days]) => key.replace("|", `${days.join(", ")} `)).join("; ");
+  return [s.subject.title, when || "No laboratory meeting", s.faculty ?? "No faculty yet"].join(" · ");
+}
 const columns = {
   schedule: ["ClassCode", "SubjectCode", "Description", "Units", "Term", "Day", "StartTime", "EndTime", "Lab", "LectureRoom"],
   roster: ["StudentId", "LastName", "FirstName", "FullName", "MiddleName", "Email"],
@@ -198,7 +221,7 @@ function ImportPanel({ kind, ayId, active, onActivate, onAdvance, years, loading
           {roster && <div className="imports-field">
             <label htmlFor={`${id}-class`}>Course section <span>Required</span>
             </label>
-            <SearchableSelect id={`${id}-class`} ariaLabel="Class list course section" value={sectionId} onValueChange={(v) => { setSectionId(v); clearResult(); }} disabled={disabled || loadingYears || loadingSections || !!sectionError || !ayId} placeholder={loadingSections ? "Loading course sections…" : "Select a course section"} searchPlaceholder="Search section code or subject…" emptyMessage="No course sections in this semester." options={sections.map((s) => ({ value: String(s.sectionId), label: `${s.sectionCode} · ${s.subject.code}`, description: s.subject.title }))} />
+            <SearchableSelect id={`${id}-class`} ariaLabel="Class list course section" value={sectionId} onValueChange={(v) => { setSectionId(v); clearResult(); }} disabled={disabled || loadingYears || loadingSections || !!sectionError || !ayId} placeholder={loadingSections ? "Loading course sections…" : "Select a course section"} searchPlaceholder="Search section code or subject…" emptyMessage="No course sections in this semester." options={sections.map((s) => ({ value: String(s.sectionId), label: `${s.sectionCode} · ${s.subject.code}`, description: sectionDescription(s) }))} />
             {sectionError && <div className="imports-field-error" role="alert">{sectionError}<button disabled={disabled} onClick={() => setSectionRetry((n) => n + 1)}>Try again</button>
             </div>}
             {!loadingYears && !loadingSections && !sectionError && ayId && !sections.length && <p className="imports-field-help">No classes found. Import the semester’s laboratory schedule first.</p>}

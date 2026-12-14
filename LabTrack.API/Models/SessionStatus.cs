@@ -57,6 +57,13 @@ public static class SessionStatuses
         "Fieldwork",
         "Research Subject/OJT",
         "On Leave",
-        Others
+        Others,
+        // Days the whole school or department does not hold classes, as the office marks them.
+        // Like the others they credit no hours; the date and reason are written in the weekly remarks.
+        "Holiday",
+        "Class Suspension",
+        "Departmental Exam",
+        "Term Break",
+        "Intramurals"
     };
 }

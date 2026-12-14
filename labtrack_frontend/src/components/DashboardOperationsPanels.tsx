@@ -2,6 +2,7 @@
 import { Activity, CalendarDays, CheckCircle2, CircleAlert, Gauge, Monitor, Server } from "lucide-react";
 import { canAccess, type Role } from "@/contexts/RoleContext";
 import type { DashboardOperations } from "@/utils/hooks/useDashboardOperations";
+import { formatProgressPercent, progressPresentation } from "@/utils/progress";
 import { pendingConfirmationsPath } from "@/utils/sessionConfirmationLink";
 
 const number = (value: number | null, suffix = "") => value === null ? "—" : `${Math.round(value * 10) / 10}${suffix}`;
@@ -13,6 +14,8 @@ const dateLabel = (value: string) => new Intl.DateTimeFormat("en-PH", { month: "
 
 export function DashboardOperationalPanels({ data, role }: { data: DashboardOperations; role: Role }) {
   const { utilization, sessions, compliance } = data;
+  const completion = progressPresentation(compliance.averageCompletion);
+  const averageLabel = completion.percent === null ? null : formatProgressPercent(completion.percent, 0);
   const latest = sessions.recent[0];
   return <>
     <section className="dashboard-card utilization-card" aria-labelledby="utilization-heading">
@@ -40,9 +43,10 @@ export function DashboardOperationalPanels({ data, role }: { data: DashboardOper
     <section className="dashboard-card compliance-card" aria-labelledby="compliance-heading">
       <div className="card-heading"><h2 id="compliance-heading">CHED compliance</h2><Activity size={17} /></div>
       <p className="card-caption">{data.selectedLab ? `Sections scheduled in ${data.selectedLab.roomCode}` : "All current-semester sections"}</p>
-      <div className="compliance-gauge" role="img" aria-label={compliance.averagePercent === null ? "No assessed compliance data" : `Average confirmed-hours completion ${compliance.averagePercent}%`}>
-        <svg viewBox="0 0 160 132" aria-hidden="true"><path className="gauge-track" d="M 24 106 A 65 65 0 1 1 136 106" pathLength="100" /><path className="gauge-progress" d="M 24 106 A 65 65 0 1 1 136 106" pathLength="100" strokeDasharray={`${compliance.averagePercent ?? 0} 100`} />
-          <text x="80" y="80" textAnchor="middle" className="gauge-value">{number(compliance.averagePercent, "%")}</text><text x="80" y="101" textAnchor="middle" className="gauge-caption">average completion</text>
+      <div className="compliance-gauge" role="img" aria-label={averageLabel === null ? "No assessed compliance data" : `Average confirmed-hours completion ${averageLabel}`}>
+        <svg viewBox="0 0 160 132" aria-hidden="true"><path className="gauge-track" d="M 24 106 A 65 65 0 1 1 136 106" pathLength="100" /><path className="gauge-progress" d="M 24 106 A 65 65 0 1 1 136 106" pathLength="100"
+          data-progress-tone={completion.tone} strokeDasharray={`${completion.fill} 100`} strokeOpacity={completion.fill > 0 ? 1 : 0} />
+          <text x="80" y="80" textAnchor="middle" className="gauge-value">{averageLabel ?? "—"}</text><text x="80" y="101" textAnchor="middle" className="gauge-caption">average completion</text>
           <text x="17" y="129" className="gauge-caption">0%</text><text x="143" y="129" textAnchor="end" className="gauge-caption">100%</text></svg>
       </div>
       <dl className="compliance-key"><div><dt>Compliant</dt><dd>{data.sectionsAvailable ? compliance.compliant : "—"}</dd></div><div><dt>At risk</dt><dd>{data.sectionsAvailable ? compliance.atRisk : "—"}</dd></div><div><dt>Non-compliant</dt><dd>{data.sectionsAvailable ? compliance.nonCompliant : "—"}</dd></div><div><dt>Unassessed</dt><dd>{data.sectionsAvailable ? compliance.unassessed : "—"}</dd></div></dl>

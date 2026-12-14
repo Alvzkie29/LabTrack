@@ -48,40 +48,89 @@ public class UsersController : ControllerBase
         public DateTime? LastActive { get; set; }
     }
 
-    [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? role)
+    /// <summary>One page of the account list, with the counts the role tabs and status buttons show.</summary>
+    public class UserPage
     {
-        var users = await _db.Users.ToListAsync();
+        public List<UserListItem> Items { get; set; } = new();
+        public int Total { get; set; }          // accounts matching the filters, across all pages
+        public int Page { get; set; }
+        public int PageSize { get; set; }
+        public int AllAccounts { get; set; }    // every account, for the page heading
+        public int ActiveAccounts { get; set; }
+        public Dictionary<string, int> RoleCounts { get; set; } = new();   // by role, with the search and status applied
+        public Dictionary<string, int> StatusCounts { get; set; } = new(); // all / active / disabled, with the search and role applied
+    }
 
-        // Most recent audit timestamp per user, in one query rather than N+1.
-        var lastActiveByUser = await _db.AuditLogs
-            .Where(a => a.UserId != null)
-            .GroupBy(a => a.UserId)
-            .Select(g => new { UserId = g.Key, LastActive = g.Max(a => a.Timestamp) })
-            .ToDictionaryAsync(x => x.UserId!, x => x.LastActive);
+    /// <summary>
+    /// The accounts, a page at a time, filtered and sorted in the database so the dashboard never
+    /// downloads every student. Most recently active first. "Last active" is the latest AuditLog entry
+    /// attributed to the user (login, session confirmation and so on).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GetAll(
+        [FromQuery] string? role, [FromQuery] string? status, [FromQuery] string? search,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var result = new List<UserListItem>();
-        foreach (var user in users)
-        {
-            var roles = await _userManager.GetRolesAsync(user);
-            var userRole = roles.FirstOrDefault() ?? "Student";
-
-            if (role is not null && !string.Equals(userRole, role, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            result.Add(new UserListItem
+        // Each user with their one role ("Student" when none) and last activity, still as a database query.
+        var rows =
+            from u in _db.Users
+            select new
             {
-                Id = user.Id,
-                FullName = user.FullName,
-                SchoolId = user.SchoolId,
-                Email = user.Email,
-                Role = userRole,
-                IsActive = user.IsActive,
-                LastActive = lastActiveByUser.TryGetValue(user.Id, out var la) ? la : null,
-            });
-        }
+                User = u,
+                Role = (from ur in _db.UserRoles
+                        join r in _db.Roles on ur.RoleId equals r.Id
+                        where ur.UserId == u.Id
+                        select r.Name).FirstOrDefault() ?? "Student",
+                LastActive = _db.AuditLogs.Where(a => a.UserId == u.Id).Max(a => (DateTime?)a.Timestamp),
+            };
 
-        return Ok(result.OrderByDescending(u => u.LastActive ?? DateTime.MinValue));
+        var q = search?.Trim();
+        var searched = string.IsNullOrEmpty(q) ? rows : rows.Where(x =>
+            x.User.FirstName.Contains(q) || x.User.LastName.Contains(q) ||
+            (x.User.FirstName + " " + x.User.LastName).Contains(q) ||
+            x.User.SchoolId.Contains(q) || (x.User.Email != null && x.User.Email.Contains(q)));
+
+        bool? active = status?.ToLowerInvariant() switch { "active" => true, "disabled" => false, _ => null };
+        var byStatus = active is null ? searched : searched.Where(x => x.User.IsActive == active);
+        var byRole = string.IsNullOrEmpty(role) || role.Equals("All", StringComparison.OrdinalIgnoreCase)
+            ? searched : searched.Where(x => x.Role == role);
+        var filtered = string.IsNullOrEmpty(role) || role.Equals("All", StringComparison.OrdinalIgnoreCase)
+            ? byStatus : byStatus.Where(x => x.Role == role);
+
+        var total = await filtered.CountAsync();
+        var items = await filtered
+            .OrderByDescending(x => x.LastActive).ThenBy(x => x.User.LastName).ThenBy(x => x.User.FirstName)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync();
+
+        var roleCounts = await byStatus.GroupBy(x => x.Role).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N);
+        roleCounts["All"] = roleCounts.Values.Sum();
+        var statusActive = await byRole.CountAsync(x => x.User.IsActive);
+        var statusAll = await byRole.CountAsync();
+
+        return Ok(new UserPage
+        {
+            Items = items.Select(x => new UserListItem
+            {
+                Id = x.User.Id,
+                FullName = x.User.FullName,
+                SchoolId = x.User.SchoolId,
+                Email = x.User.Email,
+                Role = x.Role,
+                IsActive = x.User.IsActive,
+                LastActive = x.LastActive,
+            }).ToList(),
+            Total = total,
+            Page = page,
+            PageSize = pageSize,
+            AllAccounts = await _db.Users.CountAsync(),
+            ActiveAccounts = await _db.Users.CountAsync(u => u.IsActive),
+            RoleCounts = roleCounts,
+            StatusCounts = new() { ["all"] = statusAll, ["active"] = statusActive, ["disabled"] = statusAll - statusActive },
+        });
     }
 
     /// <summary>Enables or disables an account. A disabled account is rejected at login (AuthController already checks IsActive).</summary>

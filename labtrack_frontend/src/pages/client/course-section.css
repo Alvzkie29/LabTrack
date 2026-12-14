@@ -107,8 +107,7 @@
 .section-page .section-metric > div > span:first-child { display: block; color: var(--section-muted); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .section-page .section-metric strong { display: block; margin-top: 5px; color: var(--section-ink); font-size: 29px; font-weight: 600; line-height: 1.2; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
 .section-page .section-metric small { display: block; margin-top: 6px; color: var(--section-muted); font-size: 12px; line-height: 1.5; }
-.section-page .section-progress { grid-column: 1 / -1; height: 6px; margin-top: 2px; overflow: hidden; border-radius: 99px; background: #eae2da; }
-.section-page .section-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--section-maroon); }
+.section-page .section-progress { --progress-height: 6px; grid-column: 1 / -1; margin-top: 2px; }
 
 .section-page .section-detail-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 20px; }
 .section-page .section-panel { min-width: 0; overflow: hidden; border: 1px solid var(--section-border); border-radius: 16px; background: var(--section-surface); }

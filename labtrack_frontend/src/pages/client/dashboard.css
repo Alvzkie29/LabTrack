@@ -470,11 +470,11 @@
   stroke-linecap: round;
 }
 .gauge-track {
-  stroke: #e8e1db;
+  stroke: var(--progress-track);
 }
 .gauge-progress {
-  stroke: #800000;
-  transition: stroke-dasharray 0.5s;
+  stroke: var(--progress-color, transparent);
+  transition: stroke-dasharray 0.5s, stroke 0.2s;
 }
 .gauge-value {
   fill: #800000;
@@ -1594,7 +1594,9 @@
   font-size: 44px;
 }
 
-/* Thin progress (gold = confirmed-hour completion, never a warning) */
+.analytics-progress { --progress-height: 6px; }
+
+/* Recorded utilization meter */
 .analytics-thin {
   height: 6px;
   border-radius: 999px;
@@ -1972,7 +1974,7 @@
   gap: 10px;
   min-width: 0;
 }
-.analytics-section-bar .analytics-thin {
+.analytics-section-bar .analytics-progress {
   flex: 1;
 }
 .analytics-section-bar small {

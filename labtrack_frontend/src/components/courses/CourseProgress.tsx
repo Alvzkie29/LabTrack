@@ -1,12 +1,16 @@
 ﻿import type { Compliance } from "@/api/courseSections";
 
+import { Progress } from "@/components/ui/progress";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
+
 export type CourseStatus = Compliance["status"] | "Unassessed";
 export const courseStatusLabels: Record<CourseStatus, string> = { Compliant: "Compliant", AtRisk: "At Risk", NonCompliant: "Non-Compliant", Unassessed: "Not assessed" };
 export function courseProgress(compliance: Compliance | null | undefined, knownRequired?: number) {
   const confirmed = compliance && Number.isFinite(compliance.confirmedHoursTotal) ? compliance.confirmedHoursTotal : null;
   const required = compliance && Number.isFinite(compliance.requiredHours) ? compliance.requiredHours : knownRequired !== undefined && Number.isFinite(knownRequired) ? knownRequired : null;
-  const percent = confirmed !== null && required !== null && required > 0 ? Math.round(Math.max(0, confirmed / required * 100) * 10) / 10 : null;
-  return { confirmed, required, percent, barPercent: percent === null ? 0 : Math.min(100, percent), remaining: confirmed !== null && required !== null ? Math.max(0, required - confirmed) : null };
+  const completion = confirmed !== null && required !== null ? hoursCompletionPercent(confirmed, required) : null;
+  const percent = completion === null ? null : Math.round(Math.max(0, completion) * 10) / 10;
+  return { confirmed, required, percent, completion, remaining: confirmed !== null && required !== null ? Math.max(0, required - confirmed) : null };
 }
 export const hoursLabel = (value: number | null) => value === null ? "—" : String(Math.round(value * 10) / 10);
 export function CourseStatusBadge({ status }: { status?: Compliance["status"] | null }) {
@@ -15,11 +19,11 @@ export function CourseStatusBadge({ status }: { status?: Compliance["status"] | 
 }
 export function CourseProgress({ compliance, knownRequired, showHours = false }: { compliance?: Compliance | null; knownRequired?: number; showHours?: boolean }) {
   const value = courseProgress(compliance, knownRequired);
-  const description = value.confirmed === null ? "No compliance record" : value.required === 0 ? "No required hours" : value.percent === null ? "Progress unavailable" : `${value.percent}% complete`;
-  return <div className={`course-progress ${compliance ? "" : "is-unassessed"}`}>
+  const description = value.confirmed === null ? "No compliance record" : value.required === 0 ? "No required hours" : value.completion === null ? "Progress unavailable" : `${formatProgressPercent(Math.max(0, value.completion))} complete`;
+  return <div className="course-progress">
     {showHours && <p className="course-progress-hours"><strong>{hoursLabel(value.confirmed)}</strong><span>/ {hoursLabel(value.required)} verified hours</span></p>}
-    <div className="course-progress-track" role="meter" aria-label="Confirmed laboratory hours progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value.percent === null ? undefined : value.barPercent}
-      aria-valuetext={value.confirmed !== null && value.required !== null ? `${value.confirmed} of ${value.required} confirmed laboratory hours; ${description}` : description}>
-      <span style={{ width: `${value.barPercent}%` }} /></div><span className="course-progress-caption">{description}</span>
+    <Progress value={value.completion} label="Confirmed laboratory hours progress"
+      valueText={value.confirmed !== null && value.required !== null ? `${value.confirmed} of ${value.required} confirmed laboratory hours; ${description}` : description} />
+    <span className="course-progress-caption">{description}</span>
   </div>;
 }

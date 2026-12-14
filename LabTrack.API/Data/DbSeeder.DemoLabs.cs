@@ -6,8 +6,9 @@ namespace LabTrack.Api.Data;
 
 /// <summary>
 /// Capstone demo data. Five laboratories, CL1 to CL5, with 40 PCs each (200 in all).
-/// CL1 to CL4 get a full Monday-to-Friday timetable (about 7:30 AM to 7:30 PM, so a class is
-/// open whenever the demo runs), faculty, students, class lists, and past confirmed sessions with
+/// CL1 to CL4 get a full Monday-to-Friday timetable in the Laboratory Management Office's time slots
+/// (8:00 AM to 9:30 PM, nothing in the 12:00-1:30 lunch break, so a class is open whenever the demo
+/// runs outside lunch), faculty, students, class lists, and past confirmed sessions with
 /// attendance, so the reports, compliance and progress pages have real numbers. CL5 is left with
 /// no classes: it is filled live during the demo by importing demo-data/cl5.
 ///
@@ -189,10 +190,12 @@ public static partial class DbSeeder
         await db.SaveChangesAsync();
 
         // ---------------- 5. Timetable for CL1 to CL4 ----------------
-        // Mon/Wed and Tue/Thu classes meet twice a week for 2 hours (1.5 at lunch); Friday classes once for 3 hours.
+        // The office's time slots, as on its weekly monitoring sheet: 800M-1000M, 1000M-1200A, 130A-330A,
+        // 330A-530E, 530E-730E and 730E-930E. No class in the 12:00-1:30 lunch break.
+        // Mon/Wed and Tue/Thu classes meet twice a week for 2 hours; Friday classes once for 4 hours.
         static (TimeOnly, TimeOnly) B(int h1, int m1, int h2, int m2) => (new TimeOnly(h1, m1), new TimeOnly(h2, m2));
-        var pairBlocks = new[] { B(8, 0, 10, 0), B(10, 0, 12, 0), B(12, 0, 13, 30), B(13, 30, 15, 30), B(15, 30, 17, 30), B(17, 30, 19, 30) };
-        var fridayBlocks = new[] { B(7, 30, 10, 30), B(10, 30, 13, 30), B(13, 30, 16, 30), B(16, 30, 19, 30) };
+        var pairBlocks = new[] { B(8, 0, 10, 0), B(10, 0, 12, 0), B(13, 30, 15, 30), B(15, 30, 17, 30), B(17, 30, 19, 30), B(19, 30, 21, 30) };
+        var fridayBlocks = new[] { B(8, 0, 12, 0), B(13, 30, 17, 30), B(17, 30, 21, 30) };
         var patterns = new (DayOfWeek[] Days, (TimeOnly Start, TimeOnly End)[] Blocks)[]
         {
             (new[] { DayOfWeek.Monday, DayOfWeek.Wednesday }, pairBlocks),

@@ -73,3 +73,19 @@ export function placeDay(events: CalendarMeeting[]): PlacedMeeting[] {
   }
   flush(); return result;
 }
+
+/** Statuses that usually close a whole day for every class, like the merged columns of the office's sheet. */
+export const DAY_WIDE_STATUSES = ["Term Break", "Holiday", "Class Suspension", "Departmental Exam", "Intramurals"];
+
+/**
+ * The whole-day status of a date, when every class meeting that day that was not confirmed shares
+ * the same day-wide status (Term Break, Holiday...). Confirmed meetings keep their own card.
+ */
+export function dayClosure(meetings: CalendarMeeting[], date: string): { status: string; note: string | null; count: number; confirmed: number } | null {
+  const day = meetings.filter(m => m.cell.date === date && m.cell.source !== "confirmation");
+  if (!day.length) return null;
+  const status = day[0].cell.status;
+  if (!status || !DAY_WIDE_STATUSES.includes(status) || day.some(m => m.cell.status !== status)) return null;
+  const notes = [...new Set(day.map(m => m.cell.note).filter(Boolean))];
+  return { status, note: notes.length === 1 ? notes[0]! : null, count: new Set(day.map(m => m.row.sectionId)).size, confirmed: new Set(meetings.filter(m => m.cell.date === date && m.cell.source === "confirmation").map(m => m.row.sectionId)).size };
+}

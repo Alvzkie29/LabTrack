@@ -1,25 +1,25 @@
-"use client";
-
-import * as React from "react";
-import * as ProgressPrimitive from "@radix-ui/react-progress";
-
 import { cn } from "@/utils/utils";
+import { formatProgressPercent, progressPresentation } from "@/utils/progress";
+import "./progress.css";
 
-const Progress = React.forwardRef<
-  React.ElementRef<typeof ProgressPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root>
->(({ className, value, ...props }, ref) => (
-  <ProgressPrimitive.Root
-    ref={ref}
-    className={cn("relative h-2 w-full overflow-hidden rounded-full bg-primary/20", className)}
-    {...props}
-  >
-    <ProgressPrimitive.Indicator
-      className="h-full w-full flex-1 bg-primary transition-all"
-      style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-    />
-  </ProgressPrimitive.Root>
-));
-Progress.displayName = ProgressPrimitive.Root.displayName;
+interface ProgressProps {
+  value: number | null;
+  label: string;
+  valueText?: string;
+  className?: string;
+}
 
-export { Progress };
+export function Progress({ value, label, valueText, className }: ProgressProps) {
+  const { fill, tone, percent } = progressPresentation(value);
+  const trackClass = cn("progress-track", className);
+  if (percent === null) {
+    return <div className={trackClass} role="img" aria-label={`${label}: ${valueText ?? "Progress unavailable"}`} />;
+  }
+  return (
+    <div className={trackClass} data-progress-tone={tone} role="meter" aria-label={label}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={fill}
+      aria-valuetext={valueText ?? `${formatProgressPercent(percent)} complete`}>
+      <span className="progress-fill" style={{ width: `${fill}%` }} />
+    </div>
+  );
+}

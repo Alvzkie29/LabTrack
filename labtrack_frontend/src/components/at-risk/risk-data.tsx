@@ -1,5 +1,8 @@
 import type { Compliance } from "@/api/courseSections";
 
+import { Progress } from "@/components/ui/progress";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
+
 export const riskStatusLabels = { Compliant: "Compliant", AtRisk: "At Risk", NonCompliant: "Non-Compliant" };
 export function availableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -11,8 +14,7 @@ export const displayNumber = (value: unknown) => {
 export function verifiedProgress(compliance: Compliance | null | undefined) {
   const confirmed = availableNumber(compliance?.confirmedHoursTotal);
   const required = availableNumber(compliance?.requiredHours);
-  const rawPercent = confirmed !== null && required !== null && required > 0 ? confirmed / required * 100 : null;
-  const percent = rawPercent !== null && Number.isFinite(rawPercent) ? rawPercent : null;
+  const percent = confirmed !== null && required !== null ? hoursCompletionPercent(confirmed, required) : null;
   return { confirmed, required, percent, remaining: confirmed !== null && required !== null ? Math.max(0, required - confirmed) : null };
 }
 export function latestRecommendation<T extends { generatedAt: string; recommendationId: number }>(rows: readonly T[]) {
@@ -34,11 +36,9 @@ export function RiskStatus({ status }: { status: Compliance["status"] | undefine
 }
 export function RiskProgress({ compliance }: { compliance: Compliance | null }) {
   const value = verifiedProgress(compliance);
-  const label = value.required === 0 ? "No required hours" : value.percent === null ? "Progress unavailable" : `${Number(value.percent.toFixed(1))}% complete`;
+  const label = value.required === 0 ? "No required hours" : value.percent === null ? "Progress unavailable" : `${formatProgressPercent(value.percent)} complete`;
   return <div className="risk-progress">
-    <div className="risk-progress-track" role="meter" aria-label="Verified laboratory-hour progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value.percent === null ? undefined : Math.min(100, value.percent)} aria-valuetext={label}>
-      <span style={{ width: `${value.percent === null ? 0 : Math.min(100, value.percent)}%` }} />
-    </div>
+    <Progress value={value.percent} label="Verified laboratory-hour progress" valueText={label} />
     <span>{label}</span>
   </div>;
 }

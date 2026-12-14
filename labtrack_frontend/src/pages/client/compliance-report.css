@@ -201,13 +201,13 @@
   font-weight: 600;
   color: #0d1117;
 }
-.ched-legend .is-ok i {
+.ched-legend .is-Compliant i {
   background: var(--ched-ok);
 }
-.ched-legend .is-risk i {
+.ched-legend .is-AtRisk i {
   background: #d9a334;
 }
-.ched-legend .is-non i {
+.ched-legend .is-NonCompliant i {
   background: var(--ched-non);
 }
 .ched-legend .is-none i {
@@ -254,6 +254,100 @@
   cursor: pointer;
 }
 
+.ched-result-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #efe8e1;
+}
+.ched-search {
+  display: flex;
+  flex: 0 1 290px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #e3d8d0;
+  border-radius: 8px;
+  background: #fffdfa;
+  color: #806b73;
+}
+.ched-search:focus-within {
+  border-color: #800000;
+  box-shadow: 0 0 0 2px #80000026;
+}
+.ched-search svg {
+  flex-shrink: 0;
+}
+.ched-search input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  outline: none;
+  color: #49373d;
+  font-size: 12px;
+}
+.ched-search input::placeholder {
+  color: #806b73;
+}
+.ched-status-filter {
+  height: 34px;
+  border: 1px dashed #cebbb1;
+  border-radius: 8px;
+  background: #fffdfa;
+  color: #49373d;
+  box-shadow: none;
+}
+.ched-status-filter:hover,
+.ched-status-filter[data-state="open"],
+.ched-status-filter:has(.ched-filter-count) {
+  background: #fbf2ef;
+  color: #800000;
+}
+.ched-filter-count {
+  display: grid;
+  min-width: 19px;
+  height: 18px;
+  place-items: center;
+  border-radius: 4px;
+  background: #f1e2dc;
+  font-size: 11px;
+}
+.ched-clear-filters {
+  color: #800000;
+}
+.ched-status-menu,
+.ched-size-menu {
+  border-color: #e3d8d0;
+  border-radius: 10px;
+  background: #fffdfb;
+  color: #49373d;
+}
+.ched-status-menu {
+  min-width: 200px;
+}
+.ched-status-menu [role="menuitemcheckbox"],
+.ched-size-menu [role="option"] {
+  min-height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ched-status-menu [data-highlighted],
+.ched-size-menu [data-highlighted] {
+  background: #fbf2ef;
+  color: #800000;
+}
+.ched-menu-count {
+  margin-left: auto;
+  padding-left: 12px;
+  color: #806b73;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Table ───────────────────────────────────────────── */
 .ched-dim {
   opacity: 0.55;
@@ -261,8 +355,7 @@
   transition: opacity 0.15s;
 }
 .ched-table-scroll {
-  max-height: calc(100dvh - 380px);
-  min-height: 280px;
+  max-height: max(250px, calc(100dvh - 470px));
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: #c4afa64d transparent;
@@ -411,24 +504,13 @@
   font-size: 10px;
   color: #9b8591;
 }
-/* Hour completion only (confirmed ÷ required) — never coloured by compliance status. */
 .ched-bar {
-  height: 4px;
+  --progress-height: 4px;
   margin-top: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #e9e4e1;
 }
 .ched-bar.is-large {
-  height: 5px;
+  --progress-height: 5px;
   margin-top: 12px;
-}
-.ched-bar > span {
-  display: block;
-  height: 100%;
-  min-width: 3px;
-  border-radius: inherit;
-  background: #c99725;
 }
 .ched-remaining {
   font-family: var(--font-mono);
@@ -563,6 +645,50 @@
   border-radius: 5px;
   background: #eee5dc;
   animation: ched-pulse 1.5s ease-in-out infinite;
+}
+
+.ched-pagination,
+.ched-page-controls,
+.ched-page-size {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ched-pagination {
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 20px;
+  border-top: 1px solid #efe8e1;
+  color: #6f5a66;
+  font-size: 12px;
+}
+.ched-page-controls {
+  gap: 8px 20px;
+}
+.ched-page-size > button,
+.ched-pagination nav button {
+  width: auto;
+  min-width: 32px;
+  height: 32px;
+  border-color: #e3d8d0;
+  background: #fffdfa;
+  color: #49373d;
+  box-shadow: none;
+  font-size: 12px;
+}
+.ched-pagination nav button:hover {
+  background: #fbf2ef;
+  color: #800000;
+}
+.ched-size-menu {
+  min-width: 64px;
+}
+.ched-page-number {
+  padding: 0 6px;
+  color: #49373d;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }
 
 .ched-footer {
@@ -850,11 +976,19 @@
   .ched-overview {
     padding: 14px 15px;
   }
+  .ched-result-filters,
+  .ched-pagination {
+    padding-inline: 15px;
+  }
+  .ched-search {
+    flex-basis: 100%;
+  }
   .ched-table-scroll {
     display: none;
   }
   .ched-mobile-list {
     display: block;
+    scroll-margin-top: 12px;
   }
   .ched-mobile-row {
     padding: 15px;

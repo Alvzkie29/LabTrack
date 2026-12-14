@@ -1,0 +1,32 @@
+CL5 LIVE IMPORT - READY LIST (sign in to the dashboard as the Custodian: CUST-0001)
+
+FILES IN THIS FOLDER
+  cl5-lab-schedule.csv          15 CL5 classes (4901-4915), Mon-Fri, 8:00 AM - 9:30 PM,
+                                using the office's time slots (no classes 12:00-1:30, lunch)
+  rosters\roster-4901.csv ...   one class list per class (4901-4915), 30 students each
+                                (every list includes the demo student 2026-9005, Elena Santos)
+
+STEPS
+  1. Import > Lab schedule  : upload cl5-lab-schedule.csv (active semester)
+  2. Import > Class list    : pick the class that is ON at demo time (table below)
+                              and upload rosters\roster-<code>.csv
+  3. Assign the faculty to that class (the import does not set it)
+  4. On a CL5 PC (agent.config.json: "PcIdentifier": "CL5-PC01", "LabId": 5)
+     log in as 2026-9005 / Lab@2026-9005 -> set a new password -> the agent suggests the class
+
+WHICH ROSTER TO UPLOAD (by the time of the demo)
+  Time               Mon / Wed        Tue / Thu        Friday (one 4-hour meeting)
+  8:00 - 10:00 AM    4901 IT321       4907 IT311       4913 IT213 (8:00 AM - 12:00 PM)
+  10:00 - 12:00 PM   4902 IT322       4908 IT216       4913
+  12:00 - 1:30 PM    lunch, no class  lunch, no class  lunch, no class
+  1:30 - 3:30 PM     4903 IT323       4909 IT321       4914 IT215 (1:30 - 5:30 PM)
+  3:30 - 5:30 PM     4904 IT324       4910 IT322       4914
+  5:30 - 7:30 PM     4905 IT213       4911 IT323       4915 IT311 (5:30 - 9:30 PM)
+  7:30 - 9:30 PM     4906 IT215       4912 IT324       4915
+
+  Monday Dec 14: 8-10 -> 4901, 10-12 -> 4902, 1:30-3:30 -> 4903, 3:30-5:30 -> 4904.
+  During lunch (12:00-1:30) no CL5 class is on: upload 4903 so the 1:30 class is ready.
+  Safe tip: upload the rosters of the current class AND the next one, in case the demo runs past the hour.
+
+AFTER A REHEARSAL
+  Restore LabTrackDb-demo-ready-20261213.bak (see DEMO-GUIDE.md) so CL5 is empty again.

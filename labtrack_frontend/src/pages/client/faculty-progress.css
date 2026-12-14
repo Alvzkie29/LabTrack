@@ -265,24 +265,12 @@
   .fp-chevron { grid-column: 3; grid-row: 1; }
 }
 
-/* ---------- Progress bar and status colours ---------- */
-.fp-bar {
-  height: 8px;
-  border-radius: 999px;
-  background: #eeeae6;
-  overflow: hidden;
-}
-.fp-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.3s ease;
-}
+/* ---------- Progress and status badges ---------- */
+.fp-bar { --progress-height: 8px; }
 .fp-tone-Compliant { --tone: #1a7f37; --tone-bg: #e9f6ec; --tone-border: #b7dfc1; }
 .fp-tone-AtRisk { --tone: #b26a00; --tone-bg: #fdf3e2; --tone-border: #f0d2a2; }
 .fp-tone-NonCompliant { --tone: #b42318; --tone-bg: #fdecea; --tone-border: #f2c0bb; }
 .fp-tone-none { --tone: #8b827d; --tone-bg: #f3f1ef; --tone-border: #ddd6d0; }
-.fp-bar > span { background: var(--tone); }
 .fp-count { color: var(--tone); background: var(--tone-bg); border-color: var(--tone-border); }
 .fp-pill {
   display: inline-flex;
@@ -399,5 +387,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .fp-spin, .fp-skeleton > div { animation: none; }
-  .fp-chevron, .fp-bar > span { transition: none; }
+  .fp-chevron { transition: none; }
 }

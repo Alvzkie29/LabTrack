@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, CircleAlert, Clock, FileText, FlaskConical, Info, Loader2,
-  Mail, MailCheck, MailWarning, MailX, Search, Send, Settings2, UserRound, X,
+  Mail, MailCheck, MailWarning, Search, Send, Settings2, UserRound, X,
 } from "lucide-react";
 import { useRole } from "@/contexts/RoleContext";
 import { getReminders, sendRemindersNow, sendTestReminder, setAutoSend, type RemindersPreview } from "@/api/reminders";
@@ -139,7 +139,7 @@ export function EmailRemindersPage() {
   };
 
   const canSend = !!setup?.configured && pending.length > 0 && !busy;
-  const sendDisabledReason = !setup ? null : !setup.configured ? "The sending account isn't set up." : pending.length === 0 ? "No class is waiting for this week's reminder." : null;
+  const sendDisabledReason = !setup ? null : !setup.configured ? "Email reminders aren't set up yet." : pending.length === 0 ? "No class is waiting for this week's reminder." : null;
 
   return (
     <div className="er-page">
@@ -150,7 +150,7 @@ export function EmailRemindersPage() {
           <p>Review missed laboratory meetings, notify faculty, and manage weekly make-up reminders.</p>
         </div>
         <div className="er-heading-actions">
-          <button type="button" className="er-btn" onClick={test} disabled={!!busy || !setup?.configured} title="Sends a sample to you, not to faculty">
+          <button type="button" className="er-btn" onClick={test} disabled={!!busy || !setup?.configured} title={setup && !setup.configured ? sendDisabledReason ?? undefined : "Sends a sample to you, not to faculty"}>
             {busy === "test" ? <Loader2 size={14} className="er-spin" /> : <Mail size={14} />} {busy === "test" ? "Sending test…" : "Send me a test"}
           </button>
           <button type="button" className="er-btn is-primary" onClick={() => { setDialogError(null); setDialog("send"); }} disabled={!canSend} title={sendDisabledReason ?? undefined}>
@@ -299,10 +299,7 @@ export function EmailRemindersPage() {
             {!setup ? (
               <p className="er-muted">{loadState === "loading" ? "Loading settings…" : "Settings unavailable."}</p>
             ) : !setup.configured ? (
-              <p className="er-alert is-error er-inline">
-                <MailX size={14} />
-                <span>The sending Gmail account isn't set up yet. Add it under "Email" in the API's appsettings.json, then restart the API. Until then nothing can be sent.</span>
-              </p>
+              <p className="er-muted">Email reminders aren't set up yet. Contact your administrator to enable them.</p>
             ) : (
               <>
                 <button

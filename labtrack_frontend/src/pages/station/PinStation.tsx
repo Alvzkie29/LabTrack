@@ -139,11 +139,8 @@ export function PinStationPage() {
     <div className="ps-root">
       <header className="ps-header">
         <div className="ps-brand">
-          <img src="/img/um-form-logo.png" alt="" />
-          <div>
-            <h1>Faculty PIN Confirmation</h1>
-            <p>{lab.name} · {lab.roomCode}</p>
-          </div>
+          <h1>Faculty PIN Confirmation</h1>
+          <p>{lab.name} · {lab.roomCode}</p>
         </div>
         <div className="ps-header-right">
           <div className="ps-clock">

@@ -6,9 +6,11 @@ import {
 } from "lucide-react";
 import { useRole, canAccess } from "@/contexts/RoleContext";
 import { Restricted } from "@/components/Restricted";
+import { Progress } from "@/components/ui/progress";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { getAcademicYears, semesterName } from "@/api/academicYears";
 import { getCourseSections, type Compliance, type CourseSectionSummary } from "@/api/courseSections";
+import { formatProgressPercent, hoursCompletionPercent } from "@/utils/progress";
 import "./faculty-progress.css";
 
 type Status = Compliance["status"];
@@ -26,13 +28,11 @@ interface FacultyGroup {
   required: number;
   percent: number | null;
   counts: Record<Status | "none", number>;
-  worst: Status | "none";
 }
 
 const STATUS_LABEL: Record<Status | "none", string> = {
   Compliant: "Compliant", AtRisk: "At risk", NonCompliant: "Non-compliant", none: "No record yet",
 };
-const STATUS_RANK: Record<Status | "none", number> = { NonCompliant: 3, AtRisk: 2, none: 1, Compliant: 0 };
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "All faculty" },
   { value: "attention", label: "Needs attention" },
@@ -46,7 +46,6 @@ const sortOptions: { value: Sort; label: string }[] = [
 const EMPTY: CourseSectionSummary[] = [];
 
 const fmt = (n: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(n);
-const pct = (confirmed: number, required: number) => (required > 0 ? (confirmed / required) * 100 : null);
 
 function initials(name: string) {
   const parts = name.replace(/[.,]/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -63,33 +62,21 @@ function groupByFaculty(sections: CourseSectionSummary[]): FacultyGroup[] {
       g = {
         key, name: s.faculty ?? "No faculty assigned", assigned: !!s.facultyId, sections: [],
         confirmed: 0, required: 0, percent: null,
-        counts: { Compliant: 0, AtRisk: 0, NonCompliant: 0, none: 0 }, worst: "Compliant",
+        counts: { Compliant: 0, AtRisk: 0, NonCompliant: 0, none: 0 },
       };
       map.set(key, g);
     }
     g.sections.push(s);
     const status: Status | "none" = s.compliance?.status ?? "none";
     g.counts[status]++;
-    if (STATUS_RANK[status] > STATUS_RANK[g.worst]) g.worst = status;
     g.confirmed += s.compliance?.confirmedHoursTotal ?? 0;
     g.required += s.compliance?.requiredHours ?? 0;
   }
   for (const g of map.values()) {
-    g.percent = pct(g.confirmed, g.required);
+    g.percent = hoursCompletionPercent(g.confirmed, g.required);
     g.sections.sort((a, b) => a.subject.code.localeCompare(b.subject.code) || a.sectionCode.localeCompare(b.sectionCode, undefined, { numeric: true }));
   }
   return [...map.values()];
-}
-
-function ProgressBar({ percent, status, label }: { percent: number | null; status: Status | "none"; label: string }) {
-  const width = percent === null ? 0 : Math.min(100, percent);
-  return (
-    <div className={`fp-bar fp-tone-${status}`} role="meter" aria-label={label}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent === null ? undefined : Math.round(width)}
-      aria-valuetext={percent === null ? "No progress recorded" : `${fmt(percent)}% complete`}>
-      <span style={{ width: `${width}%` }} />
-    </div>
-  );
 }
 
 function StatusPill({ status }: { status: Status | "none" }) {
@@ -129,7 +116,7 @@ export function FacultyProgressPage() {
     return {
       faculty: groups.filter(g => g.assigned).length,
       classes: sections.length,
-      confirmed, required, percent: pct(confirmed, required),
+      confirmed, required, percent: hoursCompletionPercent(confirmed, required),
       onTrack: count("Compliant"), atRisk: count("AtRisk"), behind: count("NonCompliant"),
     };
   }, [groups, sections.length]);
@@ -214,7 +201,7 @@ export function FacultyProgressPage() {
               <div className="fp-tile-grow">
                 <strong>{sectionsQuery.isPending ? "—" : `${fmt(totals.confirmed)} / ${fmt(totals.required)} hrs`}</strong>
                 <span>Confirmed lab hours, all classes{totals.percent !== null ? ` · ${fmt(totals.percent)}%` : ""}</span>
-                <ProgressBar percent={totals.percent} status="Compliant" label="Overall confirmed lab hours" />
+                <Progress className="fp-bar" value={totals.percent} label="Overall confirmed lab hours" />
               </div>
             </div>
             <div className="fp-tile fp-tile-status">
@@ -279,10 +266,10 @@ export function FacultyProgressPage() {
                       </span>
                       <span className="fp-card-progress">
                         <span className="fp-card-hours">
-                          <strong>{g.percent === null ? "—" : `${fmt(g.percent)}%`}</strong>
+                          <strong>{g.percent === null ? "—" : formatProgressPercent(g.percent)}</strong>
                           <small>{fmt(g.confirmed)} / {fmt(g.required)} hrs</small>
                         </span>
-                        <ProgressBar percent={g.percent} status={g.worst} label={`${g.name}: confirmed lab hours`} />
+                        <Progress className="fp-bar" value={g.percent} label={`${g.name}: confirmed lab hours`} />
                       </span>
                       <span className="fp-card-counts">
                         {(["NonCompliant", "AtRisk", "Compliant", "none"] as const).filter(st => g.counts[st] > 0).map(st => (
@@ -312,7 +299,7 @@ export function FacultyProgressPage() {
                             {g.sections.map(s => {
                               const confirmed = s.compliance?.confirmedHoursTotal ?? 0;
                               const required = s.compliance?.requiredHours ?? 0;
-                              const p = s.compliance ? pct(confirmed, required) : null;
+                              const p = s.compliance ? hoursCompletionPercent(confirmed, required) : null;
                               const status: Status | "none" = s.compliance?.status ?? "none";
                               return (
                                 <tr key={s.sectionId}>
@@ -329,8 +316,8 @@ export function FacultyProgressPage() {
                                     {s.compliance ? <><strong>{fmt(confirmed)}</strong> / {fmt(required)} hrs</> : <span className="fp-muted">—</span>}
                                   </td>
                                   <td data-label="Progress" className="fp-progress-cell">
-                                    <ProgressBar percent={p} status={status} label={`${s.subject.code} ${s.sectionCode}: progress`} />
-                                    <small>{p === null ? "No hours recorded" : `${fmt(p)}%`}</small>
+                                    <Progress className="fp-bar" value={p} label={`${s.subject.code} ${s.sectionCode}: progress`} />
+                                    <small>{p === null ? "No hours recorded" : formatProgressPercent(p)}</small>
                                   </td>
                                   <td data-label="Hours left">
                                     {s.compliance ? <span className={required - confirmed > 0 ? "fp-left" : "fp-done"}>{required - confirmed > 0 ? `${fmt(required - confirmed)} hrs` : "Complete"}</span> : <span className="fp-muted">—</span>}
