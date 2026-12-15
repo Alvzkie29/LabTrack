@@ -144,9 +144,9 @@ public sealed class ServiceAddress
 
     private async Task<bool> WorksAsync(string host, int port, CancellationToken cancellationToken)
     {
-        var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(2) };
+        var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5) };
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) => Validate(certificate, errors);
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
         try
         {
             var baseUri = new UriBuilder(_configured) { Host = host, Port = port }.Uri;

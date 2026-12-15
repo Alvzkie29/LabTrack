@@ -17,7 +17,7 @@ public sealed class CentralServer(IHttpClientFactory clients, SyncOptions option
     public async Task<CentralAvailability> CheckAsync(CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        timeout.CancelAfter(TimeSpan.FromSeconds(10)); // slow Wi-Fi or a VPN relay can need several seconds
         using var client = clients.CreateClient("server");
         try
         {

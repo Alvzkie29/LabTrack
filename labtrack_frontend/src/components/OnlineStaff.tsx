@@ -20,7 +20,10 @@ export function OnlineStaff() {
     let retry: ReturnType<typeof setTimeout> | undefined;
     const connection = new HubConnectionBuilder()
       .withUrl(`${API_BASE_URL.replace(/\/$/, "")}/hubs/presence`, { accessTokenFactory: () => getToken() ?? "" })
-      .withAutomaticReconnect().build();
+      .withAutomaticReconnect([0, 2000, 5000, 10000, 30000]).build();
+    // Matches the Server: wait a full minute of silence before treating a slow network as a lost connection.
+    connection.serverTimeoutInMilliseconds = 60000;
+    connection.keepAliveIntervalInMilliseconds = 15000;
     const update = (users: Staff[]) => { if (!disposed) setPeople(users); };
     connection.on("PresenceChanged", update);
     connection.onreconnecting(() => { if (!disposed) { setConnected(false); setPeople([]); } });

@@ -78,7 +78,13 @@ builder.Services.AddScoped<ReminderService>();
 builder.Services.AddHostedService<ReminderScheduler>();
 
 // ---- SignalR ----
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(options =>
+{
+    // Slow Wi-Fi or a relayed VPN can hold back messages for a while: only drop a dashboard after a
+    // full minute of silence (the dashboard pings every 15 seconds), not the default 30 seconds.
+    options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(60);
+});
 builder.Services.AddSingleton<StaffPresence>();
 
 // ---- CORS ----
