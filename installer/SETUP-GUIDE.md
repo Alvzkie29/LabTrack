@@ -13,7 +13,7 @@ Do the sections in order. Each computer needs the one before it.
 ## 1. Before you start
 
 - **Administrator rights** on every computer.
-- **SQL Server Express** on the Server PC. If it is missing, download Microsoft's SQL Server Express media, extract it, and point Setup at its `setup.exe`.
+- **SQL Server Express** on the Server PC. If it is missing, keep Microsoft's `SQLEXPR_x64_ENU.exe` next to `LabTrackSetup.exe` (the build puts it in `dist`). Setup finds it, unpacks it, and installs SQL Server Express by itself; tick **I accept the Microsoft SQL Server license terms**. Installing SQL takes 10 to 20 minutes.
 - **Same network** for all computers, set to **Private** in Windows: Settings > Network & internet > the network > Private. Setup's firewall rule does not apply on a Public network.
 - **Free ports.** Close any other running copy of LabTrack: the API in Visual Studio or a `LabTrack.API.exe` window (port 7173), and any `LabSyncService.exe` window (port 5080).
 - **USB drive** with `LabTrackSetup.exe`.
@@ -61,6 +61,7 @@ The Server must be running, and its laboratory must exist on the dashboard.
 | File | From | Goes to |
 |---|---|---|
 | `LabTrackSetup.exe` | The build | Server PC and every Master PC |
+| `SQLEXPR_x64_ENU.exe` | Next to the build in `dist` | Server PC without SQL Server (same folder as `LabTrackSetup.exe`) |
 | `LabTrack-Server.labtrackpair` | Export pairing file on the Server | Every Master PC |
 | `LabTrackSetup.exe` | The build | Also every student PC |
 | `LabTrack-CL1.labtrackpc` | Export student PC file on a Master PC | That laboratory's student PCs |

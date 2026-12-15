@@ -86,11 +86,11 @@ internal static partial class Deployment
         // The Server's certificate is read from the connection, which only succeeds with the fingerprint this Master PC was paired with.
         X509Certificate2? serverCertificate = null;
         using var handler = ServerTls.CreateHandler(pinned);
-        var check = handler.ServerCertificateCustomValidationCallback!;
-        handler.ServerCertificateCustomValidationCallback = (message, certificate, chain, errors) =>
+        var check = handler.SslOptions.RemoteCertificateValidationCallback!;
+        handler.SslOptions.RemoteCertificateValidationCallback = (sender, certificate, chain, errors) =>
         {
-            var valid = check(message, certificate, chain, errors);
-            if (valid && certificate is not null) serverCertificate ??= X509CertificateLoader.LoadCertificate(certificate.RawData);
+            var valid = check(sender, certificate, chain, errors);
+            if (valid && certificate is not null) serverCertificate ??= X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
             return valid;
         };
         using var client = new HttpClient(handler) { BaseAddress = new Uri(serverUrl), Timeout = TimeSpan.FromSeconds(20) };
@@ -169,10 +169,10 @@ internal static partial class Deployment
             // The same checks the PC Agent makes, with Windows' normal certificate validation.
             progress.Report($"Checking the connection to {file.ServerUrl}…");
             await CheckReachableAsync(file.ApiBaseUrl + "/agent/health", "the Server",
-                "Check that the Server is running and that this PC is on the lab network.");
+                "Check that the Server is running, and that this PC is on the lab network or connected to NetBird (tick the NetBird option above).");
             progress.Report($"Checking the connection to {file.MasterUrl}…");
             await CheckReachableAsync(file.MasterUrl + "health", "the Master PC",
-                "Check that the Master PC is running and that this PC is on the lab network.");
+                "Check that the Master PC is running, and that this PC is on the lab network or connected to NetBird (tick the NetBird option above).");
 
             progress.Report("Unpacking the LabTrack PC Agent…");
             ExtractRole(role, stage);
@@ -251,7 +251,8 @@ internal static partial class Deployment
 
     private static async Task CheckReachableAsync(string url, string name, string advice)
     {
-        using var client = new HttpClient(new SocketsHttpHandler { ConnectCallback = ConnectIpv4FirstAsync }) { Timeout = TimeSpan.FromSeconds(15) };
+        // The LAN address first; from another network, through NetBird (see NetBirdPeers). The certificate is checked as usual.
+        using var client = new HttpClient(new SocketsHttpHandler { ConnectCallback = LabSyncService.NetBirdPeers.ConnectAsync }) { Timeout = TimeSpan.FromSeconds(30) };
         try
         {
             // Computer names on a lab network are often found by multicast lookups, which miss now and then.
@@ -278,35 +279,6 @@ internal static partial class Deployment
         {
             throw new InvalidOperationException($"This PC could not reach {name} at {url}. {advice}");
         }
-    }
-
-    // Same as the PC Agent's Ipv4FirstConnector. A computer name can also return an IPv6 link-local address
-    // that LabTrack does not listen on; Windows Firewall drops those attempts silently, so a plain connection
-    // waited on it until the request timed out and never tried the IPv4 address that works.
-    private static async ValueTask<Stream> ConnectIpv4FirstAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
-    {
-        var endpoint = context.DnsEndPoint;
-        var addresses = System.Net.IPAddress.TryParse(endpoint.Host, out var literal)
-            ? [literal]
-            : await System.Net.Dns.GetHostAddressesAsync(endpoint.Host, cancellationToken);
-        Exception? last = null;
-        foreach (var address in addresses.OrderBy(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 0 : 1))
-        {
-            var socket = new System.Net.Sockets.Socket(address.AddressFamily, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
-            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attempt.CancelAfter(TimeSpan.FromSeconds(3));
-            try
-            {
-                await socket.ConnectAsync(new System.Net.IPEndPoint(address, endpoint.Port), attempt.Token);
-                return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
-            }
-            catch (Exception error) when (error is System.Net.Sockets.SocketException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-            {
-                socket.Dispose();
-                last = error;
-            }
-        }
-        throw new HttpRequestException(HttpRequestError.ConnectionError, $"Could not connect to {endpoint.Host}:{endpoint.Port}.", last);
     }
 
     // The PC Agent runs as the signed-in student, who may read its settings but must not change them.

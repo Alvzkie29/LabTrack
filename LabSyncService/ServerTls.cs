@@ -24,14 +24,15 @@ public static class ServerTls
     }
 
     /// <summary>Used by LabTrack Setup, which compiles this file on its own.</summary>
-    public static HttpClientHandler CreateHandler(string? certificateSha256)
+    /// It reaches the Server through NetBird when the Server's LAN address doesn't answer (see NetBirdPeers).
+    public static SocketsHttpHandler CreateHandler(string? certificateSha256)
     {
-        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectCallback = NetBirdPeers.ConnectAsync };
         if (!string.IsNullOrEmpty(certificateSha256))
         {
             var accepts = Policy(certificateSha256);
-            handler.ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
-                certificate is not null && accepts(certificate, errors);
+            handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+                certificate is not null && accepts(certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), errors);
         }
         return handler;
     }

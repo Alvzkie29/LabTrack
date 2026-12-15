@@ -138,9 +138,9 @@ internal sealed class SetupWindow : Form
         Add(content, _demoData, _serverControls);
         foreach (var option in new[] { _newDatabase, _reuseDatabase, _restoreDatabase }) option.CheckedChanged += (_, _) => ShowRestoreFields();
         AddField(content, "Initial password for admin@labtrack.local", _adminPassword, _serverControls);
-        var browseSql = ActionButton("Choose SQL Server Express setup.exe…");
-        browseSql.Click += (_, _) => Browse(_sqlMedia, "SQL Server setup (setup.exe)|setup.exe");
-        AddField(content, "SQL Server Express media for a PC without SQL", _sqlMedia, _serverControls);
+        var browseSql = ActionButton("Choose SQL Server Express installer…");
+        browseSql.Click += (_, _) => Browse(_sqlMedia, "SQL Server Express installer (SQLEXPR*.exe, setup.exe)|SQLEXPR*.exe;setup.exe");
+        AddField(content, "SQL Server Express installer for a PC without SQL (filled in by itself when SQLEXPR_x64_ENU.exe is next to LabTrackSetup.exe)", _sqlMedia, _serverControls);
         Add(content, browseSql, _serverControls);
         Add(content, _terms, _serverControls);
 
@@ -231,6 +231,14 @@ internal sealed class SetupWindow : Form
         _role.SelectedIndex = 0;
     }
 
+    // Build-Installer.ps1 puts Microsoft's SQLEXPR_x64_ENU.exe in dist next to LabTrackSetup.exe. It is not inside
+    // Setup: at about 750 MB it would make every student PC's Setup that much larger, and only the Server needs it.
+    private static string? SqlExpressNextToSetup()
+    {
+        var folder = Path.GetDirectoryName(Environment.ProcessPath);
+        return folder is null ? null : Directory.EnumerateFiles(folder, "SQLEXPR*.exe").OrderBy(f => f).FirstOrDefault();
+    }
+
     private static TextBox PasswordBox() => new() { UseSystemPasswordChar = true };
     private static Button ActionButton(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(7, 1, 7, 1) };
 
@@ -282,6 +290,9 @@ internal sealed class SetupWindow : Form
         _instance.Items.Clear();
         _instance.Items.AddRange(Deployment.SqlInstances());
         _instance.Text = _instance.Items.Count > 0 ? _instance.Items[0]!.ToString() : "SQLEXPRESS";
+        // A new Server on a PC without SQL: use SQL Server Express's installer when it was copied next to Setup.
+        if (server && _existing is null && _instance.Items.Count == 0 && _sqlMedia.TextLength == 0 && SqlExpressNextToSetup() is { } sql)
+            _sqlMedia.Text = sql;
         _install.Text = _existing is null ? "Install" : "Install update";
         _status.Text = _existing is not null
             ? LocalNetwork.IsCurrent(_existing.Url) ? $"Installed address  {_existing.Url}"
@@ -548,6 +559,10 @@ internal sealed class SetupWindow : Form
     private async Task LoadLabsAsync()
     {
         if (_pairingPath.TextLength == 0) throw new InvalidOperationException("Choose the Server pairing file first.");
+        // Join NetBird first, so the Server can be reached from another network from this very first step.
+        // The key box is then empty: Install sees this PC is already connected and keeps that connection.
+        if (await ConnectNetBirdAsync(null, new Progress<string>(message => _status.Text = message)) is { } address)
+            _status.Text = $"NetBird is connected{(address.Length > 0 ? $" ({address})" : "")}. Connecting to the Server…";
         _pairing = null;
         _lab.Items.Clear();
         var pairing = PairingFile.Open(_pairingPath.Text, _pairingPassword.Text);
@@ -569,9 +584,14 @@ internal sealed class SetupWindow : Form
         {
             if (_adminPassword.TextLength < 12 || !_adminPassword.Text.Any(char.IsDigit) || !_adminPassword.Text.Any(char.IsLower))
                 throw new InvalidOperationException("Enter an administrator password of at least 12 characters with a lowercase letter and a digit.");
-            if (!Deployment.SqlInstances().Contains(_instance.Text.Trim(), StringComparer.OrdinalIgnoreCase)
-                && (media is null || !_terms.Checked))
-                throw new InvalidOperationException("Choose the SQL Server Express media and accept the Microsoft license terms.");
+            if (!Deployment.SqlInstances().Contains(_instance.Text.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                if (media is null)
+                    throw new InvalidOperationException("SQL Server is not installed on this PC. Copy SQLEXPR_x64_ENU.exe next to LabTrackSetup.exe "
+                        + "and open Setup again, or select Choose SQL Server Express installer.");
+                if (!_terms.Checked)
+                    throw new InvalidOperationException("SQL Server Express will be installed on this PC: tick \"I accept the Microsoft SQL Server license terms\".");
+            }
         }
         var email = _existing is null && Role == MachineRole.Server && _emailEnabled.Checked ? ReadEmailFields() : null;
         var url = _existing?.Url ?? LocalNetwork.HttpsUrl(_address.Text, (int)_port.Value);
@@ -634,9 +654,11 @@ internal sealed class SetupWindow : Form
         if (_pairingPath.TextLength == 0) throw new InvalidOperationException("Choose the new pairing file exported by the Server first.");
         var pairing = PairingFile.Open(_pairingPath.Text, _pairingPassword.Text);
         var progress = new Progress<string>(message => _status.Text = message);
-        await Task.Run(() => Deployment.RepairAsync(pairing, progress));
+        var netbird = await ConnectNetBirdAsync(null, progress);
+        var installed = await Task.Run(() => Deployment.RepairAsync(pairing, progress));
+        if (netbird is not null) await Task.Run(() => Deployment.AllowNetBirdFirewallAsync(MachineRole.Master, new Uri(installed.Url).Port));
         _pairingPassword.Clear();
-        _status.Text = $"Paired with {pairing.ServerUrl} and a new snapshot was received.";
+        _status.Text = $"Paired with {pairing.ServerUrl} and a new snapshot was received.{NetBirdSummary(netbird, MachineRole.Master)}";
     }
 
     private async Task UninstallAsync()
@@ -745,7 +767,8 @@ internal sealed class SetupWindow : Form
         try { await action(); }
         catch (HttpRequestException)
         {
-            ShowError("LabTrack could not connect using these server settings. Check that both PCs are on the lab network and the Server is running.");
+            ShowError("LabTrack could not reach the Server. Check that the Server is running, and that both PCs are on the same network, "
+                + "or both connected to NetBird (tick the NetBird option and paste the setup key; both PCs need internet).");
         }
         catch (Exception error) { ShowError(error.Message); }
         finally

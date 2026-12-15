@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace LabSyncService;
@@ -45,6 +47,69 @@ public static class NetBirdPeers
         catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// For an HttpClient's SocketsHttpHandler.ConnectCallback: connects to the host as usual (IPv4 first), and when
+    /// that fails and NetBird is on this PC, to the first NetBird computer with that port open. The request keeps
+    /// its host name, so the certificate is checked exactly as for the LAN address: only the real Server or
+    /// Master PC is accepted. This is what lets Setup reach them from another network.
+    /// </summary>
+    public static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        var endpoint = context.DnsEndPoint;
+        Exception? last = null;
+        try
+        {
+            var addresses = IPAddress.TryParse(endpoint.Host, out var literal)
+                ? [literal]
+                : await Dns.GetHostAddressesAsync(endpoint.Host, cancellationToken);
+            foreach (var address in addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1))
+            {
+                try { return await ConnectToAsync(address, endpoint.Port, TimeSpan.FromSeconds(4), cancellationToken); }
+                catch (Exception error) when (error is SocketException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                {
+                    last = error;
+                }
+            }
+        }
+        catch (SocketException error) { last = error; } // the name is unknown on this network
+
+        var peers = (await AddressesAsync(cancellationToken)).Select(IPAddress.Parse).ToList();
+        if (peers.Count > 0)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var attempts = peers.Select(peer => ConnectToAsync(peer, endpoint.Port, TimeSpan.FromSeconds(8), stop.Token)).ToList();
+            while (attempts.Count > 0)
+            {
+                var done = await Task.WhenAny(attempts);
+                attempts.Remove(done);
+                if (!done.IsCompletedSuccessfully) { last = done.Exception?.InnerException ?? last; continue; }
+                stop.Cancel();
+                foreach (var other in attempts) // another one that connected anyway is closed again
+                    _ = other.ContinueWith(task => { if (task.IsCompletedSuccessfully) task.Result.Dispose(); }, TaskScheduler.Default);
+                return done.Result;
+            }
+        }
+        throw new HttpRequestException(HttpRequestError.ConnectionError,
+            $"Could not connect to {endpoint.Host}:{endpoint.Port}" + (peers.Count > 0 ? " on this network or through NetBird." : "."), last);
+    }
+
+    private static async Task<Stream> ConnectToAsync(IPAddress address, int port, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            await socket.ConnectAsync(new IPEndPoint(address, port), limit.Token);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
         }
     }
 

@@ -164,7 +164,7 @@ internal static partial class Deployment
             if (role == MachineRole.Server)
             {
                 progress.Report("Preparing the local SQL Server database…");
-                createdDatabase = await PrepareSqlAsync(request);
+                createdDatabase = await PrepareSqlAsync(request, progress);
             }
             // The certificate of an unfinished attempt may sit in another folder than the one chosen now.
             TrustCertificate(role, add: false);
@@ -789,18 +789,42 @@ internal static partial class Deployment
     }.ConnectionString;
 
     // Returns true when the database did not exist and was created for this installation.
-    private static async Task<bool> PrepareSqlAsync(InstallRequest request)
+    private static async Task<bool> PrepareSqlAsync(InstallRequest request, IProgress<string> progress)
     {
         if (!Regex.IsMatch(request.Instance, "^[a-zA-Z0-9_]{1,16}$") || !Regex.IsMatch(request.Database, "^[a-zA-Z0-9_]{1,80}$")
             || new[] { "master", "tempdb", "model", "msdb" }.Contains(request.Database, StringComparer.OrdinalIgnoreCase))
             throw new InvalidOperationException("Enter a local SQL instance and a LabTrack database name using only letters, digits, and underscores.");
         if (!SqlInstances().Contains(request.Instance, StringComparer.OrdinalIgnoreCase))
         {
-            if (request.SqlMedia is null) throw new InvalidOperationException("Choose the Microsoft SQL Server Express setup.exe from extracted installation media.");
+            if (request.SqlMedia is null)
+                throw new InvalidOperationException("SQL Server is not installed on this PC. Put SQLEXPR_x64_ENU.exe next to LabTrackSetup.exe, or choose it in Setup.");
             await VerifySqlMediaAsync(request.SqlMedia);
-            await RunAsync(request.SqlMedia, ["/QS", "/ACTION=Install", "/FEATURES=SQLEngine", $"/INSTANCENAME={request.Instance}",
-                $"/SQLSYSADMINACCOUNTS={WindowsIdentity.GetCurrent().Name}", "/IACCEPTSQLSERVERLICENSETERMS",
-                "/UpdateEnabled=False", "/TCPENABLED=0"], allowedExitCodes: [3010]);
+            // Microsoft's offline package (SQLEXPR_x64_ENU.exe) is unpacked first; extracted media is used as it is.
+            var setupExe = request.SqlMedia;
+            string? unpacked = null;
+            try
+            {
+                if (!Path.GetFileName(setupExe).Equals("setup.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    progress.Report("Unpacking SQL Server Express (about a minute)…");
+                    unpacked = Path.Combine(Path.GetTempPath(), "LabTrack-SQL-" + Guid.NewGuid().ToString("N"));
+                    await RunAsync(setupExe, ["/q", "/x:" + unpacked]);
+                    setupExe = Path.Combine(unpacked, "setup.exe");
+                    if (!File.Exists(setupExe))
+                        throw new InvalidOperationException($"{Path.GetFileName(request.SqlMedia)} did not contain SQL Server setup.exe. Use Microsoft's SQL Server Express package SQLEXPR_x64_ENU.exe.");
+                    await VerifySqlMediaAsync(setupExe);
+                }
+                progress.Report("Installing SQL Server Express. This takes 10 to 20 minutes: keep this window open…");
+                await RunAsync(setupExe, ["/QS", "/ACTION=Install", "/FEATURES=SQLEngine", $"/INSTANCENAME={request.Instance}",
+                    $"/SQLSYSADMINACCOUNTS={WindowsIdentity.GetCurrent().Name}", "/IACCEPTSQLSERVERLICENSETERMS",
+                    "/UpdateEnabled=False", "/TCPENABLED=0"], allowedExitCodes: [3010]);
+            }
+            finally
+            {
+                if (unpacked is not null)
+                    try { Directory.Delete(unpacked, recursive: true); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            progress.Report("Preparing the local SQL Server database…");
         }
 
         var sqlService = request.Instance.Equals("MSSQLSERVER", StringComparison.OrdinalIgnoreCase)

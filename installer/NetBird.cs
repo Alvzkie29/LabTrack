@@ -81,30 +81,31 @@ internal static partial class Deployment
         // The key goes in a file in this administrator's own temp folder rather than on the command line, where
         // other programs could read it; the file is deleted straight after.
         var keyFile = Path.Combine(Path.GetTempPath(), "labtrack-netbird-" + Guid.NewGuid().ToString("N") + ".key");
+        string? problem = null;
         try
         {
             await File.WriteAllTextAsync(keyFile, setupKey);
             var (exitCode, output) = await NetBirdPeers.RunAsync(exe, ["up", "--setup-key-file", keyFile, "--hostname", hostname], TimeSpan.FromSeconds(90));
-            if (exitCode != 0)
-                throw new InvalidOperationException("NetBird could not connect this PC. Check that the setup key is complete and not expired, "
-                    + $"and that this PC has internet. NetBird said: {output}".Trim());
+            if (exitCode != 0) problem = output;
         }
-        catch (TimeoutException)
-        {
-            throw new InvalidOperationException("NetBird did not connect within 90 seconds. Check that this PC has internet, "
-                + "and that the network does not block NetBird. You can untick the NetBird option and install for the LAN only.");
-        }
+        catch (TimeoutException) { problem = "it did not answer within 90 seconds"; }
         finally
         {
             try { File.Delete(keyFile); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
 
-        progress.Report("Waiting for this PC's NetBird address…");
-        for (var attempt = 0; attempt < 15; attempt++)
+        // A first connection over a slow or relayed network can take longer than "netbird up" waits ("context deadline
+        // exceeded"), while NetBird goes on and connects in the background. So what counts is whether it got an address.
+        progress.Report(problem is null ? "Waiting for this PC's NetBird address…" : "NetBird is slow to answer; checking whether it connected anyway…");
+        for (var attempt = 0; attempt < (problem is null ? 15 : 30); attempt++)
         {
             if ((await NetBirdPeers.StatusAsync())?.OwnAddress is { } address) return address;
             await Task.Delay(TimeSpan.FromSeconds(2));
         }
+        if (problem is not null)
+            throw new InvalidOperationException("NetBird could not connect this PC. Check that the setup key is complete and not expired, "
+                + "that this PC has internet, and that the network does not block NetBird. You can untick the NetBird option and install "
+                + $"for the LAN only. NetBird said: {problem}".Trim());
         return null;
     }
 

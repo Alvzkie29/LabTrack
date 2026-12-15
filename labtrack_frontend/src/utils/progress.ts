@@ -1,3 +1,4 @@
+
 // Percentage cutoffs used by CHED (ChedComplianceProgress.RecomputeStatus).
 export const PROGRESS_THRESHOLDS = {
   completed: 100,

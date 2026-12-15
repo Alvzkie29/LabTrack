@@ -6,7 +6,10 @@ param(
     # NetBird's official Windows installer (netbird_installer_<version>_windows_amd64.msi from
     # https://pkgs.netbird.io/windows/msi/x64). By default the newest .msi in installer/netbird is used;
     # without one, Setup is built without the NetBird option.
-    [string]$NetBirdMsi
+    [string]$NetBirdMsi,
+    # Microsoft's offline SQL Server Express package (SQLEXPR_x64_ENU.exe), for a Server PC that has no SQL yet.
+    # It is copied next to LabTrackSetup.exe in dist, where Setup finds it by itself; once there, later builds keep it.
+    [string]$SqlExpress
 )
 
 $ErrorActionPreference = 'Stop'
@@ -96,6 +99,23 @@ try {
     $installer = Join-Path $output 'LabTrackSetup-new.exe'
     Copy-Item -LiteralPath (Join-Path $setup 'LabTrackSetup.exe') -Destination $installer -Force
     Write-Warning "LabTrackSetup.exe is in use. The new build was saved as $installer."
+}
+# SQL Server Express travels next to Setup rather than inside it: about 750 MB, and only the Server needs it.
+if ($SqlExpress) {
+    if (-not (Test-Path -LiteralPath $SqlExpress)) { throw "SQL Server Express was not found at $SqlExpress." }
+    $sqlSignature = Get-AuthenticodeSignature -LiteralPath $SqlExpress
+    if ($sqlSignature.Status -ne 'Valid' -or $sqlSignature.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+        throw "$SqlExpress is not validly signed by Microsoft ($($sqlSignature.Status))."
+    }
+    $sqlTarget = Join-Path $output (Split-Path $SqlExpress -Leaf)
+    if (-not (Test-Path -LiteralPath $sqlTarget) -or (Get-Item -LiteralPath $sqlTarget).Length -ne (Get-Item -LiteralPath $SqlExpress).Length) {
+        Copy-Item -LiteralPath $SqlExpress -Destination $sqlTarget -Force
+    }
+    Write-Host "SQL Server Express is next to Setup: $sqlTarget"
+} elseif ($sqlInDist = Get-ChildItem -LiteralPath $output -Filter 'SQLEXPR*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
+    Write-Host "SQL Server Express stays next to Setup: $($sqlInDist.FullName)"
+} else {
+    Write-Warning 'No SQL Server Express next to Setup. A Server PC without SQL then needs it chosen by hand; pass -SqlExpress <path to SQLEXPR_x64_ENU.exe>.'
 }
 # The step-by-step guide travels with the installer.
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SETUP-GUIDE.md') -Destination (Join-Path $output 'README.md') -Force
