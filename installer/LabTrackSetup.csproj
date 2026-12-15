@@ -13,6 +13,9 @@
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.0.1" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.5" />
     <Compile Include="../LabSyncService/ServerTls.cs" Link="ServerTls.cs" />
+    <Compile Include="../LabSyncService/NetBirdPeers.cs" Link="NetBirdPeers.cs" />
     <EmbeddedResource Include="$(SetupPayload)" LogicalName="LabTrack.Payload.zip" Condition="'$(SetupPayload)' != ''" />
+    <!-- NetBird's official Windows installer (MSI), added by Build-Installer.ps1 when it finds one. -->
+    <EmbeddedResource Include="$(SetupNetBird)" LogicalName="LabTrack.NetBird.msi" Condition="'$(SetupNetBird)' != ''" />
   </ItemGroup>
 </Project>

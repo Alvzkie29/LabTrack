@@ -2,7 +2,11 @@
 param(
     [string]$PackageSource,
     # The PC Agent lives in its own repository, checked out next to this one by default.
-    [string]$AgentProject
+    [string]$AgentProject,
+    # NetBird's official Windows installer (netbird_installer_<version>_windows_amd64.msi from
+    # https://pkgs.netbird.io/windows/msi/x64). By default the newest .msi in installer/netbird is used;
+    # without one, Setup is built without the NetBird option.
+    [string]$NetBirdMsi
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,13 +66,28 @@ foreach ($roleDirectory in @($server, $master)) {
     Get-ChildItem -LiteralPath $roleDirectory -File -Filter 'appsettings*.json' | Remove-Item
 }
 
+if (-not $NetBirdMsi) {
+    $NetBirdMsi = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'netbird') -Filter '*.msi' -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+$netBirdArgument = @()
+if ($NetBirdMsi) {
+    if (-not (Test-Path -LiteralPath $NetBirdMsi)) { throw "The NetBird installer was not found at $NetBirdMsi." }
+    $signature = Get-AuthenticodeSignature -LiteralPath $NetBirdMsi
+    if ($signature.Status -ne 'Valid') { throw "The NetBird installer $NetBirdMsi is not validly signed ($($signature.Status)). Download it again from https://pkgs.netbird.io/windows/msi/x64." }
+    Write-Host "Bundling NetBird: $(Split-Path $NetBirdMsi -Leaf), signed by $($signature.SignerCertificate.Subject)"
+    $netBirdArgument = @("-p:SetupNetBird=$((Resolve-Path -LiteralPath $NetBirdMsi).Path)")
+} else {
+    Write-Warning 'No NetBird installer found in installer/netbird: Setup is built without the NetBird option.'
+}
+
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = Join-Path $stage 'payload.zip'
 [System.IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
-Publish-Project 'installer/LabTrackSetup.csproj' $setup @(
+Publish-Project 'installer/LabTrackSetup.csproj' $setup (@(
     '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
     '-p:EnableCompressionInSingleFile=true', "-p:SetupPayload=$archive"
-)
+) + $netBirdArgument)
 $installer = Join-Path $output 'LabTrackSetup.exe'
 try {
     Copy-Item -LiteralPath (Join-Path $setup 'LabTrackSetup.exe') -Destination $installer -Force

@@ -379,7 +379,11 @@ internal static partial class Deployment
             await RemoveServiceAsync(role);
         }
         TrustCertificate(role, add: false);
-        if (installed is not null) await RemoveFirewallAsync(role, new Uri(installed.Url).Port);
+        if (installed is not null)
+        {
+            await RemoveFirewallAsync(role, new Uri(installed.Url).Port);
+            await RemoveNetBirdFirewallAsync(role, new Uri(installed.Url).Port); // NetBird itself stays installed
+        }
 
         progress.Report("Removing the LabTrack files…");
         if (Directory.Exists(root))

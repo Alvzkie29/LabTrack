@@ -59,7 +59,9 @@ builder.Services.AddRateLimiter(rate =>
 
 // Follows the Server to a new IP address (for example after the network or hotspot changed): see ServiceAddress.
 var serverAddress = new ServiceAddress("Server", new Uri(options.ServerUrl.TrimEnd('/') + "/"), "api/agent/health",
-    ServerTls.Policy(options.ServerCertificateSha256), saveFile: options.StoragePath("server-address.json"));
+    ServerTls.Policy(options.ServerCertificateSha256), saveFile: options.StoragePath("server-address.json"),
+    // With NetBird installed (LabTrack Setup can add it), the Server is also looked for at its NetBird address.
+    extraAddresses: NetBirdPeers.AddressesAsync);
 builder.Services.AddSingleton(serverAddress);
 builder.Services.AddHttpClient("server", http =>
 {

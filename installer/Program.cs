@@ -56,6 +56,13 @@ internal sealed class SetupWindow : Form
     private readonly ComboBox _pcName = new() { DropDownStyle = ComboBoxStyle.DropDown };
     private readonly TextBox _emergency = PasswordBox();
     private readonly TextBox _emergencyConfirm = PasswordBox();
+    private readonly CheckBox _netbird = new()
+    {
+        Text = "Also connect this PC to the school's NetBird network, so LabTrack keeps working when this PC and the Server are on different networks (optional)",
+        AutoSize = true, MaximumSize = new Size(480, 0)
+    };
+    private readonly TextBox _netbirdKey = PasswordBox();
+    private readonly List<Control> _netbirdKeyFields = [];
     private readonly CheckBox _lock = new() { Text = "Lock this PC until a student signs in (turn off only for testing)", Checked = true, AutoSize = true };
     private readonly CheckBox _emailEnabled = new() { Text = "Set up weekly email reminders to faculty (optional, can be done later)", AutoSize = true, MaximumSize = new Size(480, 0) };
     private readonly TextBox _emailAddress = new();
@@ -191,6 +198,10 @@ internal sealed class SetupWindow : Form
 
         Add(content, _lan, _networkControls);
         Add(content, _trust, _networkControls);
+        content.Controls.Add(_netbird);
+        AddField(content, "NetBird setup key (from the NetBird console; LabTrack does not save it). "
+            + "Leave empty if this PC is already connected to NetBird.", _netbirdKey, _netbirdKeyFields);
+        _netbird.CheckedChanged += (_, _) => ShowNetBirdFields();
         content.Controls.AddRange([_install, _status]);
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 9, 0, 0) };
         actions.Controls.AddRange([_open, _export, _certificate, _exportStudent]);
@@ -285,9 +296,47 @@ internal sealed class SetupWindow : Form
         _adminPassword.Clear();
         _emergency.Clear();
         _emergencyConfirm.Clear();
+        _netbirdKey.Clear();
+        ShowNetBirdFields();
         if (agent) ShowStudentPc();
         KeepOrder();
     }
+
+    // The NetBird option only appears when this Setup carries NetBird or NetBird is already on this PC.
+    private void ShowNetBirdFields()
+    {
+        _netbird.Visible = Deployment.NetBirdAvailable;
+        foreach (var control in _netbirdKeyFields) control.Visible = _netbird.Visible && _netbird.Checked;
+    }
+
+    /// <summary>
+    /// Joins NetBird first when the option is ticked, so a wrong or expired key stops Setup before LabTrack is
+    /// changed. Returns this PC's NetBird address, "" when it is connected but NetBird has not said its address
+    /// yet, or null when the option is not used.
+    /// </summary>
+    private async Task<string?> ConnectNetBirdAsync(string? name, IProgress<string> progress)
+    {
+        if (!_netbird.Visible || !_netbird.Checked) return null;
+        var key = _netbirdKey.Text;
+        _netbirdKey.Clear();
+        if (key.Trim().Length == 0)
+        {
+            if ((await NetBirdStatusAsync())?.OwnAddress is { } current) return current;
+            throw new InvalidOperationException("Paste the NetBird setup key, or untick the NetBird option.");
+        }
+        var hostname = Deployment.NetBirdHostname(Role, name);
+        return await Task.Run(() => Deployment.JoinNetBirdAsync(key, hostname, progress)) ?? "";
+    }
+
+    private static Task<LabSyncService.NetBirdStatus?> NetBirdStatusAsync() => Task.Run(() => LabSyncService.NetBirdPeers.StatusAsync());
+
+    private static string NetBirdSummary(string? address, MachineRole role) => address switch
+    {
+        null => "",
+        "" => Environment.NewLine + "NetBird is connected; its address will show in the NetBird console under Peers.",
+        _ when role == MachineRole.Agent => Environment.NewLine + $"NetBird is connected ({address}). When the LAN doesn't reach the Server or Master PC, the PC Agent finds them through NetBird by itself.",
+        _ => Environment.NewLine + $"NetBird is connected: other LabTrack PCs on NetBird reach this computer at {address}, and only they are let in through NetBird."
+    };
 
     private static (string Instance, string Database)? ShowErrorsQuietly(Func<(string, string)> read)
     {
@@ -470,9 +519,11 @@ internal sealed class SetupWindow : Form
         if (_emergency.TextLength is > 0 and < 6) throw new InvalidOperationException("Use an emergency code of at least 6 characters, or leave it empty.");
         var request = new AgentRequest(_studentFile, _pcName.Text, _emergency.TextLength > 0 ? _emergency.Text : null, _lock.Checked, _folder.Text);
         var first = _existing is null;
+        var progress = new Progress<string>(message => _status.Text = message);
+        string? netbird;
         try
         {
-            var progress = new Progress<string>(message => _status.Text = message);
+            netbird = await ConnectNetBirdAsync(_pcName.Text, progress);
             _existing = await Task.Run(() => Deployment.InstallAgentAsync(request, progress));
         }
         finally
@@ -484,7 +535,8 @@ internal sealed class SetupWindow : Form
         SelectRole();
         _status.Text = (first ? "The PC Agent is installed." : "The PC Agent is updated.")
             + $" It starts at the next sign-in on this PC as {name}."
-            + Environment.NewLine + "Sign out and sign in again to start it now. A PC Agent already running keeps its old settings until its user signs out.";
+            + Environment.NewLine + "Sign out and sign in again to start it now. A PC Agent already running keeps its old settings until its user signs out."
+            + NetBirdSummary(netbird, MachineRole.Agent);
     }
 
     private static void Browse(TextBox destination, string filter)
@@ -529,10 +581,13 @@ internal sealed class SetupWindow : Form
             media, _lan.Checked, _trust.Checked, _pairing, _lab.SelectedItem as LabOption, _folder.Text, _newDatabase.Checked, email, restoreFrom,
             _existing is null && Role == MachineRole.Server && _demoData.Checked && restoreFrom is null);
         var reused = _existing is null && Role == MachineRole.Server && _reuseDatabase.Checked;
+        var progress = new Progress<string>(message => _status.Text = message);
+        var role = Role;
+        var netbird = await ConnectNetBirdAsync((_lab.SelectedItem as LabOption)?.RoomCode, progress);
         try
         {
-            var progress = new Progress<string>(message => _status.Text = message);
             _existing = await Task.Run(() => Deployment.InstallAsync(request, progress));
+            if (netbird is not null) await Task.Run(() => Deployment.AllowNetBirdFirewallAsync(role, new Uri(_existing.Url).Port));
         }
         catch
         {
@@ -554,7 +609,7 @@ internal sealed class SetupWindow : Form
         if (reused) suffix = "The existing database was reused: sign in with the administrator password it already had." + Environment.NewLine + suffix;
         if (restoreFrom is not null) suffix = "The database was restored from the backup file: sign in with the accounts it holds." + Environment.NewLine + suffix;
         if (request.DemoData) suffix = "Demo data was added: sign in with the demo accounts, for example Custodian CUST-0001 / Custodian@123." + Environment.NewLine + suffix;
-        _status.Text = $"Installed and responding at {_existing!.Url}{Environment.NewLine}{suffix}";
+        _status.Text = $"Installed and responding at {_existing!.Url}{Environment.NewLine}{suffix}{NetBirdSummary(netbird, role)}";
     }
 
     private async Task ChangeAddressAsync()

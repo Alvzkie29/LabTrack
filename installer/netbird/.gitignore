@@ -1,0 +1,2 @@
+# NetBird installers are downloaded for each build, not kept in git.
+*.msi
